@@ -14,8 +14,20 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
 .holiday-brand > span:last-child {
   color: #65505e; font-size: .69rem; letter-spacing: .14em; text-align: right;
 }
+.site-banner {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: #47132f;
+}
+.banner-photo {
+  position: absolute; z-index: -2; inset: 0;
+  width: 100%; height: 100%; object-fit: cover; object-position: center 60%;
+}
+.banner-with-photo::before {
+  content: ""; position: absolute; z-index: -1; inset: 0;
+  background: linear-gradient(90deg, #311024f7 0%, #3b092cdb 34%, #4b12327a 65%, #340c2d1f 100%);
+}
 .holiday-hero {
-  overflow: hidden; border-radius: 1.25rem; position: relative;
+  border-radius: 1.25rem;
   color: white; padding: clamp(1.75rem, 4vw, 3.65rem);
   background:
     radial-gradient(ellipse at 100% 22%, #e90e52 0%, #ba0038 29%, transparent 62%),
@@ -23,6 +35,7 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
   box-shadow: 0 14px 32px #650b3420;
   isolation: isolate;
 }
+.holiday-hero .banner-photo { object-position: center 68%; }
 .holiday-hero::after {
   content: ""; position: absolute; z-index: -1;
   border: 1px solid #ffffff39; border-radius: 50%;
@@ -31,8 +44,17 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
   box-shadow: 0 0 0 2rem #ffffff14, 0 0 0 4rem #ffffff0f;
   pointer-events: none;
 }
+.holiday-hero.banner-with-photo::after { display: none; }
 .holiday-hero h1 { color: #fff; font-size: clamp(2.2rem, 5vw, 4.1rem); line-height: 1.03; margin: 0; padding: 0; letter-spacing: -.05em; }
-.holiday-hero div { margin-top: .85rem; color: #ffeff4; font-size: clamp(.95rem, 1.9vw, 1.14rem); }
+.holiday-hero p { margin: .85rem 0 0; color: #ffeff4; font-size: clamp(.95rem, 1.9vw, 1.14rem); }
+.map-banner, .review-banner {
+  display: flex; align-items: flex-end;
+  min-height: 6.1rem; border-radius: .9rem; padding: 1.05rem 1.3rem;
+}
+.review-banner { min-height: 8rem; }
+.site-banner.banner-with-photo h3 {
+  margin: 0; padding: 0; color: #fff; font-size: clamp(1.3rem, 2.4vw, 1.8rem); letter-spacing: -.03em;
+}
 .st-key-sales_panel, .st-key-supplier_panel, .st-key-map_panel, [class*="st-key-hotel_card_"] {
   background-color: #fff; border: 1px solid #e9dce4 !important;
   border-radius: 1rem !important;
@@ -75,4 +97,5 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
 @media (max-width: 600px) {
   .block-container { padding-inline: 1rem; }
   .holiday-hero::after { opacity: .45; }
+  .banner-with-photo::before { background: linear-gradient(90deg, #311024f2, #3b092cbf 72%, #340c2d63); }
 }

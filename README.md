@@ -44,6 +44,10 @@ A Microsoft 365 administrator needs to approve a single-tenant Entra app registr
 
 To prefill these values, create an ignored `sources.local.toml` file beside `app.py` with string keys `sales_workbook`, `supplier_list`, `tenant_id` and `client_id`. Locally run the app on the same computer where you will sign in. The connection is read-only and the downloaded data stays in the current Streamlit session. Use **Connect and load SharePoint** again to refresh both sources.
 
+## Banner photos
+
+Open **Banner photos**, choose a coastal, city or resort and spa photo from your computer, and select **Apply banner photos**. The coastal photo is used for the dashboard hero, the city photo for the world map and USA destinations, and the spa photo for the overview hotel review banner. Destination tabs use a suitable available photo. Uploads stay on this computer and load again when you reopen the app.
+
 ## Try the sample files
 
 Choose **Sample data** to explore example hotels across five destinations. Select **USA** to see the Outrigger name suggestion. Sample sale dates, H codes and supplier statuses are fictional. The map works locally using the World Atlas 2.0.2 country outlines, derived from Natural Earth and bundled with its licence in `assets/`.

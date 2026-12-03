@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import pandas as pd
 import streamlit as st
 
+from banner_photos import ROLES, banner_html, destination_photo, load_banner_photos, save_banner_photo
 from checker import (
     CHECK_DATE, MISSING_DATE, ON_SALE, OVERDUE, RECENT, UNASSIGNED,
     add_salus, add_website, name_key, sales_portfolio,
@@ -210,7 +211,7 @@ def reset_world_view():
     st.session_state.pop("map_focus", None)
 
 
-def destination_tabs(report):
+def destination_tabs(report, photos):
     totals = destination_summary(report)
     labels = ["All destinations", *totals["Destination"]]
     focus = st.session_state.get("map_focus")
@@ -218,7 +219,12 @@ def destination_tabs(report):
         focus = None
     with st.container(border=True, key="map_panel"):
         left, right = st.columns([4, 1], vertical_alignment="center")
-        left.subheader(f"Map · {focus}" if focus else "World map")
+        title = f"Map · {focus}" if focus else "World map"
+        photo = destination_photo(photos, focus) if focus else photos.get("city")
+        if photo:
+            left.html(banner_html(title, photo, surface="map-banner", heading="h3"))
+        else:
+            left.subheader(title)
         expanded = right.toggle("Expand map", key="expand_world_map")
         chart, unmapped, has_points = world_chart(totals, height=460 if expanded else 315, focus=focus)
         if has_points:
@@ -280,6 +286,7 @@ def website_evidence(destination, evidence):
 
 st.set_page_config(page_title="Hotel Health Checker | Virgin Atlantic Holidays", layout="wide")
 st.html(ROOT / "dashboard.css")
+photos = load_banner_photos(ROOT / "assets" / "banners")
 
 config = ROOT / "sources.local.toml"
 try:
@@ -290,11 +297,8 @@ except (OSError, tomllib.TOMLDecodeError):
 
 st.html("""
 <div class="holiday-brand"><span>Virgin Atlantic<strong> Holidays</strong></span><span>HOTEL OPERATIONS</span></div>
-<div class="holiday-hero">
-  <h1>Hotel Health Checker</h1>
-  <div>Find hotels overdue for a sale and review their Salus status and website listing by destination.</div>
-</div>
 """)
+hero = st.empty()
 
 toolbar, settings = st.columns([3, 2], vertical_alignment="top")
 with toolbar:
@@ -302,6 +306,25 @@ with toolbar:
 direct = mode in ("SharePoint", None)
 demo = mode == "Sample data"
 with settings:
+    with st.expander("Banner photos"):
+        st.caption("Choose JPG, PNG or WebP files up to 5 MB each.")
+        uploads = {
+            role: st.file_uploader(label, type=["jpg", "jpeg", "png", "webp"], key=f"banner_{role}")
+            for role, label in ROLES.items()
+        }
+        if st.button("Apply banner photos", disabled=not any(uploads.values())):
+            saved = []
+            for role, upload in uploads.items():
+                if upload is None:
+                    continue
+                try:
+                    save_banner_photo(role, upload.getvalue())
+                    saved.append(ROLES[role])
+                except (ValueError, OSError) as error:
+                    st.error(f"{ROLES[role]} could not be saved. {error}")
+            if saved:
+                st.success("Saved " + ", ".join(saved) + ".")
+                photos = load_banner_photos(ROOT / "assets" / "banners")
     with st.expander("Source settings"):
         workbook_url = st.text_input("Sales workbook SharePoint URL", sources.get("sales_workbook", "")).strip()
         supplier_url = st.text_input("Salus SharePoint URL", sources.get("supplier_list", "")).strip()
@@ -311,6 +334,11 @@ with settings:
     if direct and not (tenant_id and client_id and (workbook_url or supplier_url)):
         st.caption("Add the source URLs and Entra app details in Source settings.")
 
+hero.html(banner_html(
+    "Hotel Health Checker", photos.get("coast") or photos.get("city") or photos.get("spa"),
+    surface="holiday-hero", heading="h1",
+    detail="Find hotels overdue for a sale and review their Salus status and website listing by destination.",
+))
 connected = connect_sharepoint(tenant_id, client_id, workbook_url, supplier_url, settings) if direct else {}
 
 sales_column, salus_column = st.columns(2, gap="medium")
@@ -343,7 +371,7 @@ report = add_salus(portfolio, salus, on_sale, off_sale)
 if salus is not None:
     priority = report["Sales recency"].eq(OVERDUE) & report["Salus status"].eq(ON_SALE)
     st.caption(f"Overdue and still on sale in Salus · {priority.sum():,}")
-destination, destination_tab = destination_tabs(report)
+destination, destination_tab = destination_tabs(report, photos)
 evidence = {
     "Barbados": DirectoryCheck(destination_url("barbados"), tuple((SAMPLES / "sample-website-hotels.txt").read_text().splitlines()), True),
     "USA": DirectoryCheck(destination_url("usa"), ("Oceanline Resort", "Outrigger Reef Waikiki Beach Resort"), True),
@@ -363,4 +391,5 @@ with destination_tab:
     if not demo and destination not in {"All destinations", UNASSIGNED}:
         website_evidence(destination, evidence)
     check = evidence.get(destination)
-    show_report(add_website(report, evidence, confirmations), destination, check, confirmations, database)
+    photo = photos.get("spa") if destination == "All destinations" else destination_photo(photos, destination)
+    show_report(add_website(report, evidence, confirmations), destination, check, confirmations, database, photo)

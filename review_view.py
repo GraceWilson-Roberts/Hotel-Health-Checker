@@ -5,6 +5,7 @@ import sqlite3
 import pandas as pd
 import streamlit as st
 
+from banner_photos import banner_html
 from checker import CHECK_DATE, MISSING_DATE, OFF_SALE, ONLINE, ON_SALE, OVERDUE, POSSIBLE_MATCH, RECENT, UNASSIGNED, code_key, name_key
 from holiday_directory import hotel_page_image
 from review_store import save_confirmation
@@ -114,12 +115,16 @@ def show_sales_breakdown(scope):
                     st.caption("No hotels in this group.")
 
 
-def show_report(report, destination, check, confirmations, database):
+def show_report(report, destination, check, confirmations, database, banner_photo=None):
     overview = destination == "All destinations"
     scope = report if overview else report.loc[report["Destination"].eq(destination)]
     scope = scope.sort_values("Days since sold", ascending=False, na_position="last", kind="stable")
     left, right = st.columns([3, 1], vertical_alignment="center")
-    left.subheader("All sold hotels" if overview else f"{destination} hotels")
+    title = "All sold hotels" if overview else f"{destination} hotels"
+    if banner_photo:
+        left.html(banner_html(title, banner_photo, surface="review-banner", heading="h3"))
+    else:
+        left.subheader(title)
     right.download_button(
         "Download CSV", scope.drop(columns="Hotel image").map(spreadsheet_safe).to_csv(index=False).encode("utf-8-sig"),
         "hotel-health-results.csv", "text/csv", width="stretch", key=f"export_{destination}",
