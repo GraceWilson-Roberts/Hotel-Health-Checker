@@ -183,6 +183,7 @@ def similar_listings(key, listings):
 
 def add_website(report, evidence):
     names = defaultdict(lambda: defaultdict(set))
+    links = {destination: dict(check.hotel_links) for destination, check in evidence.items()}
     duplicates = Counter(
         (destination, name_key(hotel))
         for destination, hotel in report[["Destination", "Hotel"]].itertuples(index=False, name=None)
@@ -196,6 +197,8 @@ def add_website(report, evidence):
     matches = []
     scores = []
     alternatives = []
+    directory_pages = []
+    hotel_pages = []
     for destination, hotel in report[["Destination", "Hotel"]].itertuples(index=False, name=None):
         key = name_key(hotel)
         listings = names[destination]
@@ -224,9 +227,13 @@ def add_website(report, evidence):
         matches.append(match)
         scores.append(score)
         alternatives.append(other_matches)
+        directory_pages.append(evidence[destination].url if destination in evidence else None)
+        hotel_pages.append(links[destination].get(name_key(match)) if score is not None else None)
     return report.assign(**{
         "Website listing": checks,
         "Website match": matches,
         "Name similarity %": pd.array(scores, dtype="Int64"),
         "Other possible listings": alternatives,
+        "Hotel page": hotel_pages,
+        "Directory page": directory_pages,
     })

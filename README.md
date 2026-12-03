@@ -32,7 +32,7 @@ python3 -m venv .venv
 
 **Upload files** remains available for a workbook and supplier export. With either mode, web scanning runs from your computer. If the page loads hotel cards with JavaScript, the app tries installed Microsoft Edge, Google Chrome or Chromium. The public site must be reachable from the machine running the app.
 
-**Possible match · review** suggests up to three similar directory names from the same destination. The percentage reflects name similarity, using distinctive words and spelling. It is not a probability of a match. Exact, unambiguous names are marked **Listed online**; suggested matches leave the listing unconfirmed. Scores and alternatives are included in the CSV.
+**Possible match · review** suggests up to three similar directory names from the same destination. The percentage reflects name similarity, using distinctive words and spelling. Exact, unambiguous names are marked **Listed online**. Suggested matches leave the listing unconfirmed. **Open directory** links to the scanned page, and **Open hotel** appears when the scan finds an individual link for the best match. Scores, alternatives and links are included in the CSV.
 
 ## Microsoft 365 setup for live SharePoint reads
 

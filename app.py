@@ -296,11 +296,15 @@ def show_report(report, destination):
     st.caption(f"{len(view):,} of {len(scope):,} hotels shown. Review possible matches before treating them as confirmed listings.")
     st.dataframe(view, hide_index=True, width="stretch",
         column_order=["H code", "Hotel", "Destination", "Last sold", "Days since sold", "Sales recency",
-                      "Salus status", "Website listing", "Name similarity %", "Website match", "Other possible listings",
+                      "Salus status", "Website listing", "Name similarity %", "Website match", "Hotel page", "Directory page", "Other possible listings",
                       "On-sale suppliers", "Salus source statuses", "Data notes"],
-        column_config={"Name similarity %": st.column_config.NumberColumn(
-            "Name similarity", format="%d%%", help="A name similarity score. Review suggested matches before treating them as confirmed.",
-        )},
+        column_config={
+            "Name similarity %": st.column_config.NumberColumn(
+                "Name similarity", format="%d%%", help="A name similarity score. Review suggested matches before treating them as confirmed.",
+            ),
+            "Hotel page": st.column_config.LinkColumn(display_text="Open hotel ↗"),
+            "Directory page": st.column_config.LinkColumn(display_text="Open directory ↗"),
+        },
     )
 
 

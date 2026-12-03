@@ -3,7 +3,7 @@ import json
 import re
 import shutil
 from time import monotonic
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 import requests
@@ -37,6 +37,7 @@ class DirectoryCheck:
     url: str
     names: tuple[str, ...]
     complete: bool = False
+    hotel_links: tuple[tuple[str, str], ...] = ()
 
 
 def destination_url(value):
@@ -104,10 +105,10 @@ def structured_names(value):
             types = node.get("@type", [])
             types = types if isinstance(types, list) else [types]
             if any(isinstance(value, str) and value.rsplit("/", 1)[-1].casefold() in HOTEL_TYPES for value in types):
-                yield clean_name(node.get("name"))
+                yield clean_name(node.get("name")), node.get("url")
             # Hotel search data sometimes carries a dedicated name field and a hotel code.
             if any(node.get(field) for field in ("hotelId", "hotelCode", "propertyId", "hCode")):
-                yield clean_name(node.get("hotelName") or node.get("propertyName"))
+                yield clean_name(node.get("hotelName") or node.get("propertyName")), node.get("hotelUrl") or node.get("url")
             pending.extend(reversed(list(node.values())))
 
 
@@ -122,18 +123,29 @@ def property_slug(href, url):
     return match[1] if match else ""
 
 
+def property_url(href, url):
+    if isinstance(href, str) and property_slug(href, url):
+        parts = urlsplit(urljoin(url, href))
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    return ""
+
+
 def parse_directory(html, url):
     soup = BeautifulSoup(html, "html.parser")
     main = soup.find("main") or soup.find(attrs={"role": "main"}) or soup
     names = {}
+    hotel_links = {}
     for script in soup.select('script[type="application/ld+json"], script[type="application/json"]'):
         try:
             data = json.loads(script.string or "")
         except (ValueError, RecursionError):
             continue
-        for name in structured_names(data):
+        for name, href in structured_names(data):
             if name:
-                names.setdefault(name_key(name), name)
+                key = name_key(name)
+                names.setdefault(key, name)
+                if link := property_url(href, url):
+                    hotel_links.setdefault(key, link)
 
     for element in main.select('[data-hotel-name], [itemtype$="/Hotel"] [itemprop="name"]'):
         name = clean_name(element.get("data-hotel-name") or element.get("content") or element.get_text(" ", strip=True))
@@ -152,6 +164,8 @@ def parse_directory(html, url):
             slug.replace("-", " ").title(),
         )
         names.setdefault(key, name)
+        if target := property_url(link["href"], url):
+            hotel_links.setdefault(key, target)
 
     # An explicit count from the results makes a negative match meaningful.
     counts = {
@@ -168,7 +182,7 @@ def parse_directory(html, url):
         for control in controls
     ) or soup.select_one('link[rel="next"]') is not None
     complete = counts == {len(names)} and not has_more
-    return DirectoryCheck(url, tuple(names.values()), complete)
+    return DirectoryCheck(url, tuple(names.values()), complete, tuple(hotel_links.items()))
 
 
 def fetch_html(url):
@@ -225,6 +239,7 @@ def scan_browser(url, *, visible=False):
             raise DirectoryError("The browser could not load the destination page.")
         deadline = monotonic() + (35 if visible else 12)
         found = {}
+        hotel_links = {}
         complete = False
         while monotonic() < deadline:
             current_url = page.url
@@ -244,6 +259,7 @@ def scan_browser(url, *, visible=False):
                 continue
             result = parse_directory(html, current_url)
             found.update({name_key(name): name for name in result.names})
+            hotel_links.update(result.hotel_links)
             if result.complete and len(found) == len(result.names):
                 complete = True
                 break
@@ -261,7 +277,7 @@ def scan_browser(url, *, visible=False):
                 deadline = monotonic() + 12
         if not is_directory_address(page.url):
             raise redirect_error(page.url)
-        return DirectoryCheck(url, tuple(found.values()), complete)
+        return DirectoryCheck(url, tuple(found.values()), complete, tuple(hotel_links.items()))
 
 
 def scan_in_browser_window(url):
@@ -283,7 +299,7 @@ def scan_directory(url):
         return scan_in_browser_window(url)
     initial = parse_directory(html, resolved)
     if initial.complete and initial.names:
-        return DirectoryCheck(url, initial.names, True)
+        return DirectoryCheck(url, initial.names, True, initial.hotel_links)
 
     try:
         rendered = scan_browser(resolved)
@@ -298,7 +314,7 @@ def scan_directory(url):
             raise DirectoryError("No hotel listings could be read. Check that the destination opens in a browser and try again.") from None
         rendered = DirectoryCheck(resolved, ())
     if rendered.complete and rendered.names:
-        return DirectoryCheck(url, rendered.names, True)
+        return DirectoryCheck(url, rendered.names, True, rendered.hotel_links)
 
     names = {name_key(name): name for name in (*initial.names, *rendered.names)}
     if not names:
@@ -306,4 +322,5 @@ def scan_directory(url):
         if initial.complete and rendered.complete:
             return DirectoryCheck(url, (), True)
         raise DirectoryError("No hotel listings could be read. This destination remains unchecked.")
-    return DirectoryCheck(url, tuple(names.values()))
+    links = dict((*initial.hotel_links, *rendered.hotel_links))
+    return DirectoryCheck(url, tuple(names.values()), hotel_links=tuple(links.items()))
