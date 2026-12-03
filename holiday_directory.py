@@ -17,6 +17,7 @@ ALLOWED_HOSTS = {"www.virginatlantic.com", "virginatlantic.com", "holidays.virgi
 LOCALE_PREFIX = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2})?|[a-z]{2}/[a-z]{2})(?=/holidays/)", re.I)
 HOTEL_TYPES = {"hotel", "resort", "lodgingbusiness", "motel", "bedandbreakfast"}
 MORE_RESULTS = re.compile(r"^(?:load|show|view|see) more(?: hotels| accommodations?| results?)?$", re.I)
+PLACEHOLDER_IMAGE = re.compile(r"(?:^|[\W_])(?:placeholder|spacer|pixel|logo|default[-_ ]?(?:image|og)|no[-_ ]?image)(?:[\W_]|$)", re.I)
 RESULT_COUNT = re.compile(
     r"(?:showing\s+\d+\s*[-–]\s*\d+\s+of\s+(?P<range>[\d,]+)(?:\s+hotels?)?"
     r"|(?P<total>[\d,]+)\s+hotels?\s+(?:found|available))",
@@ -150,6 +151,7 @@ def image_url(value, base):
             and re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}", parts.hostname or "")
             and not (parts.hostname or "").endswith((".local", ".internal"))
             and not parts.path.lower().endswith((".svg", ".ico"))
+            and not PLACEHOLDER_IMAGE.search(unquote(f"{parts.path}?{parts.query}"))
         ):
             return image
     except ValueError:
@@ -158,11 +160,33 @@ def image_url(value, base):
 
 
 def thumbnail_url(thumbnail, base):
-    sources = [thumbnail.get("data-src"), thumbnail.get("src")]
-    for attr in ("data-srcset", "srcset"):
-        if srcset := thumbnail.get(attr):
-            sources.extend(part.split()[0] for part in srcset.split(",") if part.strip())
+    sources = [thumbnail.get("data-hhc-current-src"), thumbnail.get("data-src"), thumbnail.get("data-lazy-src")]
+    picture = thumbnail.find_parent("picture")
+    responsive_tags = [thumbnail, *picture.find_all("source")] if picture else [thumbnail]
+    for tag in responsive_tags:
+        for attr in ("data-srcset", "srcset"):
+            if srcset := tag.get(attr):
+                sources.extend(part.split()[0] for part in srcset.split(",") if part.strip() and not part.lstrip().startswith("data:"))
+    sources.append(thumbnail.get("src"))
     return image_url(sources, base)
+
+
+def card_image(link, property_link, base):
+    # Stay inside the smallest card that contains this property's link and a usable image.
+    for depth, card in enumerate((link, *link.parents)):
+        if depth > 5 or card.name in {"main", "body", "html", "[document]"}:
+            break
+        if depth and any(
+            (other_property := property_url(other.get("href"), base)) and other_property != property_link
+            for other in card.find_all("a", href=True)
+        ):
+            break
+        if photo := image_url(card.get("data-hotel-image"), base):
+            return photo
+        for thumbnail in card.find_all("img"):
+            if photo := thumbnail_url(thumbnail, base):
+                return photo
+    return ""
 
 
 def parse_directory(html, url):
@@ -171,6 +195,7 @@ def parse_directory(html, url):
     names = {}
     hotel_links = {}
     hotel_images = {}
+    listing_keys = {}
     for script in soup.select('script[type="application/ld+json"], script[type="application/json"]'):
         try:
             data = json.loads(script.string or "")
@@ -182,6 +207,7 @@ def parse_directory(html, url):
                 names.setdefault(key, name)
                 if link := property_url(href, url):
                     hotel_links.setdefault(key, link)
+                    listing_keys.setdefault(link, key)
                 if photo := image_url(image, url):
                     hotel_images.setdefault(key, photo)
 
@@ -196,7 +222,8 @@ def parse_directory(html, url):
     for link in main.find_all("a", href=True):
         if not (slug := property_slug(link["href"], url)):
             continue
-        key = name_key(slug)
+        target = property_url(link["href"], url)
+        key = listing_keys.get(target, name_key(slug))
         name = next(
             (
                 label for value in (link.get_text(" ", strip=True), link.get("aria-label"), link.get("title"))
@@ -205,15 +232,10 @@ def parse_directory(html, url):
             slug.replace("-", " ").title(),
         )
         names.setdefault(key, name)
-        if target := property_url(link["href"], url):
+        if target:
             hotel_links.setdefault(key, target)
-        card = link.find_parent("article") or link.find_parent(attrs={
-            "data-testid": re.compile(r"(?:hotel|property)[-_. ]?card", re.I),
-        })
-        thumbnail = link.find("img") or (card.find("img") if card else None)
-        if thumbnail:
-            if photo := thumbnail_url(thumbnail, url):
-                hotel_images.setdefault(key, photo)
+            if key not in hotel_images and (photo := card_image(link, target, url)):
+                hotel_images[key] = photo
 
     # An explicit count from the results makes a negative match meaningful.
     counts = {
@@ -233,15 +255,16 @@ def parse_directory(html, url):
     return DirectoryCheck(url, tuple(names.values()), complete, tuple(hotel_links.items()), tuple(hotel_images.items()))
 
 
-def fetch_html(url):
+def fetch_html(url, *, hotel_page=False):
     # Keep first-party region cookies while following canonical links.
     with requests.Session() as session:
-        for _ in range(5):
-            if not is_directory_address(url):
+        for _ in range(3 if hotel_page else 5):
+            allowed = property_url(url, url) if hotel_page else is_directory_address(url)
+            if not allowed:
                 raise redirect_error(url)
             try:
                 with session.get(
-                    url, headers={"Accept": "text/html, application/xhtml+xml"}, timeout=(6, 12),
+                    url, headers={"Accept": "text/html, application/xhtml+xml"}, timeout=(3, 5) if hotel_page else (6, 12),
                     allow_redirects=False, stream=True,
                 ) as response:
                     if response.is_redirect:
@@ -263,6 +286,30 @@ def fetch_html(url):
             except requests.RequestException:
                 raise DirectoryError("Could not connect to the Virgin Atlantic Holidays website from this computer.") from None
     raise DirectoryRedirectError("The destination page redirected too many times. Try opening it in your browser first.")
+
+
+def hotel_page_image(url):
+    try:
+        html, resolved = fetch_html(url, hotel_page=True)
+    except DirectoryError:
+        return ""
+    key = name_key(property_slug(url, url))
+    if key != name_key(property_slug(resolved, resolved)):
+        return ""
+    soup = BeautifulSoup(html, "html.parser")
+    for metadata in soup.select('meta[property="og:image"], meta[property="og:image:secure_url"], meta[name="twitter:image"]'):
+        if photo := image_url(metadata.get("content"), resolved):
+            return photo
+    images = dict(parse_directory(html, resolved).hotel_images)
+    if photo := images.get(key):
+        return photo
+    heading = soup.select_one("main h1, [role='main'] h1")
+    if heading and (photo := images.get(name_key(heading.get_text(" ", strip=True)))):
+        return photo
+    gallery = soup.find(attrs={"data-testid": re.compile(r"(?:hotel|property)[-_. ]?gallery", re.I)})
+    if gallery:
+        return next((photo for img in gallery.find_all("img") if (photo := thumbnail_url(img, resolved))), "")
+    return ""
 
 
 def launch_browser(playwright, *, visible=False):
@@ -289,7 +336,8 @@ def scan_browser(url, *, visible=False):
         found = {}
         hotel_links = {}
         hotel_images = {}
-        complete = False
+        complete_count = None
+        photo_deadline = None
         while monotonic() < deadline:
             current_url = page.url
             if not is_directory_address(current_url):
@@ -298,6 +346,7 @@ def scan_browser(url, *, visible=False):
                 page.wait_for_timeout(700)
                 continue
             try:
+                page.eval_on_selector_all("img", "images => images.forEach(img => { if (img.currentSrc) img.dataset.hhcCurrentSrc = img.currentSrc; })")
                 html = page.content()
             except BrowserError:
                 if page.is_closed():
@@ -311,8 +360,13 @@ def scan_browser(url, *, visible=False):
             hotel_links.update(result.hotel_links)
             hotel_images.update(result.hotel_images)
             if result.complete and len(found) == len(result.names):
-                complete = True
-                break
+                complete_count = len(found)
+                if set(found).issubset(hotel_images):
+                    break
+                if photo_deadline is None:
+                    photo_deadline = monotonic() + 3.5
+                if monotonic() >= photo_deadline:
+                    break
             more = page.locator("main, [role='main']").get_by_role("button", name=MORE_RESULTS).first
             if more.count() and more.is_visible() and more.is_enabled():
                 try:
@@ -327,7 +381,7 @@ def scan_browser(url, *, visible=False):
                 deadline = monotonic() + 12
         if not is_directory_address(page.url):
             raise redirect_error(page.url)
-        return DirectoryCheck(url, tuple(found.values()), complete, tuple(hotel_links.items()), tuple(hotel_images.items()))
+        return DirectoryCheck(url, tuple(found.values()), complete_count == len(found), tuple(hotel_links.items()), tuple(hotel_images.items()))
 
 
 def scan_in_browser_window(url):
@@ -348,7 +402,7 @@ def scan_directory(url):
     except DirectoryRedirectError:
         return scan_in_browser_window(url)
     initial = parse_directory(html, resolved)
-    if initial.complete and initial.names:
+    if initial.complete and initial.names and len(initial.hotel_images) >= len(initial.names):
         return DirectoryCheck(url, initial.names, True, initial.hotel_links, initial.hotel_images)
 
     try:
@@ -376,4 +430,5 @@ def scan_directory(url):
         raise DirectoryError("No hotel listings could be read. This destination remains unchecked.")
     links = dict((*initial.hotel_links, *rendered.hotel_links))
     images = dict((*initial.hotel_images, *rendered.hotel_images))
-    return DirectoryCheck(url, tuple(names.values()), hotel_links=tuple(links.items()), hotel_images=tuple(images.items()))
+    complete = initial.complete and len(names) == len(initial.names)
+    return DirectoryCheck(url, tuple(names.values()), complete, tuple(links.items()), tuple(images.items()))

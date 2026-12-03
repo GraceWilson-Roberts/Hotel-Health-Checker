@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 import sqlite3
 
@@ -5,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from checker import CHECK_DATE, MISSING_DATE, OFF_SALE, ONLINE, ON_SALE, OVERDUE, POSSIBLE_MATCH, RECENT, UNASSIGNED, code_key, name_key
+from holiday_directory import hotel_page_image
 from review_store import save_confirmation
 
 
@@ -52,13 +54,15 @@ def review_name(hotel, check, confirmations, database, key):
 
 
 def hotel_card(hotel, check, confirmations, database, key):
-    if photo := hotel["Hotel image"]:
+    photo = hotel["Hotel image"]
+    if isinstance(photo, str) and photo:
         hint = "Photo of suggested listing" if hotel["Website listing"] == POSSIBLE_MATCH else "Hotel photo"
         st.html(f'<img class="hotel-photo" src="{escape(photo, quote=True)}" alt="{hint} · {escape(hotel["Website match"], quote=True)}" loading="lazy" referrerpolicy="no-referrer">')
         if hotel["Website listing"] == POSSIBLE_MATCH:
             st.caption(hint)
     else:
-        st.html('<div class="hotel-photo-empty">Photo unavailable</div>')
+        message = "Scan the website for a photo" if check is None else "Photo unavailable"
+        st.html(f'<div class="hotel-photo-empty">{message}</div>')
     st.subheader(hotel["Hotel"] or "Unnamed hotel")
     if hotel["H code"]:
         st.caption(f'H code {hotel["H code"]}')
@@ -87,6 +91,29 @@ def hotel_card(hotel, check, confirmations, database, key):
     review_name(hotel, check, confirmations, database, key)
 
 
+def add_card_photos(items, destination):
+    cache = st.session_state.setdefault("photo_lookups", {}).setdefault(destination, {})
+    candidates = items.loc[items["Hotel image"].isna(), "Hotel page"].dropna().unique()
+    pending = [link for link in candidates if link not in cache]
+    if pending:
+        with st.spinner("Looking on the hotel pages for missing photos…"), ThreadPoolExecutor(max_workers=4) as workers:
+            cache.update(zip(pending, workers.map(hotel_page_image, pending)))
+    return items.assign(**{"Hotel image": items["Hotel image"].fillna(items["Hotel page"].map(cache))})
+
+
+def show_sales_breakdown(scope):
+    with st.expander("Overdue and recently sold hotels"):
+        recency = scope["Sales recency"]
+        for column, status, ascending in zip(st.columns(2), (OVERDUE, RECENT), (False, True)):
+            with column:
+                subset = scope.loc[recency.eq(status), ["Hotel", "Last sold", "Days since sold", "Salus status"]]
+                st.markdown(f"**{status} · {len(subset):,}**")
+                if not subset.empty:
+                    st.dataframe(subset.sort_values("Days since sold", ascending=ascending), hide_index=True, width="stretch", height=210)
+                else:
+                    st.caption("No hotels in this group.")
+
+
 def show_report(report, destination, check, confirmations, database):
     overview = destination == "All destinations"
     scope = report if overview else report.loc[report["Destination"].eq(destination)]
@@ -99,11 +126,13 @@ def show_report(report, destination, check, confirmations, database):
     )
     if not overview:
         for column, label, value in zip(
-            st.columns(4), ("Hotels", "Overdue", "On sale in Salus", "Listed online"),
+            st.columns(5), ("Hotels", "Overdue", "Recently sold", "On sale in Salus", "Listed online"),
             (len(scope), scope["Sales recency"].eq(OVERDUE).sum(),
+             scope["Sales recency"].eq(RECENT).sum(),
              scope["Salus status"].eq(ON_SALE).sum(), scope["Website listing"].eq(ONLINE).sum()),
         ):
             column.metric(label, value, border=True)
+        show_sales_breakdown(scope)
     with st.container(key="review_filters"):
         filter_left, filter_middle, filter_right = st.columns(3)
         sales_filter = filter_left.selectbox(
@@ -149,6 +178,8 @@ def show_report(report, destination, check, confirmations, database):
     filter_key = f"{destination}_{sales_filter}_{status_filter}_{website_filter}"
     page = st.number_input("Page", min_value=1, max_value=pages, step=1, key=f"page_{filter_key}") if pages > 1 else 1
     items = view.iloc[(page - 1) * page_size:page * page_size]
+    if check is not None and database is not None:
+        items = add_card_photos(items, destination)
     with st.container(key="hotel_cards"):
         for position, (index, hotel) in enumerate(items.iterrows()):
             if position % 3 == 0:

@@ -198,27 +198,39 @@ def salus_input(demo, supplier_url, direct, live_rows):
     ), on_sale, off_sale
 
 
-def open_map_destination():
-    selection = st.session_state["world_sales_map"].selection.get("destination_map", [])
+def open_map_destination(chart_key):
+    selection = st.session_state[chart_key].selection.get("destination_map", [])
     if selection and (destination := selection[0].get("Destination")):
         st.session_state["destination_tabs"] = destination
         st.session_state["expand_world_map"] = True
+        st.session_state["map_focus"] = destination
+
+
+def reset_world_view():
+    st.session_state.pop("map_focus", None)
 
 
 def destination_tabs(report):
     totals = destination_summary(report)
     labels = ["All destinations", *totals["Destination"]]
+    focus = st.session_state.get("map_focus")
+    if focus not in labels:
+        focus = None
     with st.container(border=True, key="map_panel"):
         left, right = st.columns([4, 1], vertical_alignment="center")
-        left.subheader("World map")
+        left.subheader(f"Map · {focus}" if focus else "World map")
         expanded = right.toggle("Expand map", key="expand_world_map")
-        chart, unmapped, has_points = world_chart(totals, height=480 if expanded else 315)
+        chart, unmapped, has_points = world_chart(totals, height=460 if expanded else 315, focus=focus)
         if has_points:
-            st.caption("Click a marker to expand the map and open that destination’s hotel review.")
-            st.altair_chart(
-                chart, width="stretch", on_select=open_map_destination,
-                selection_mode="destination_map", key="world_sales_map",
-            )
+            if focus:
+                summary = totals.loc[totals["Destination"].eq(focus)].iloc[0]
+                st.caption(f'{summary["Overdue"]:,} overdue · {summary["Recently_sold"]:,} recently sold · {summary["Dates_to_review"]:,} dates to review')
+                right.button("Reset world view", on_click=reset_world_view)
+            else:
+                st.caption("Click a marker to zoom into that destination and open its hotel review.")
+            key = f"world_sales_map_{focus or 'overview'}"
+            st.altair_chart(chart, width="stretch", on_select=lambda: open_map_destination(key),
+                            selection_mode="destination_map", key=key)
         else:
             st.altair_chart(chart, width="stretch")
         if unmapped or not has_points:
@@ -253,6 +265,7 @@ def website_evidence(destination, evidence):
                 try:
                     check = scan_directory(url)
                     evidence[destination] = check
+                    st.session_state.get("photo_lookups", {}).pop(destination, None)
                 except DirectoryError as error:
                     evidence.pop(destination, None)
                     check = None

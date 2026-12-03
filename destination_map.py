@@ -4,7 +4,7 @@ from pathlib import Path
 import altair as alt
 import pandas as pd
 
-from checker import OVERDUE, UNASSIGNED, name_key
+from checker import CHECK_DATE, MISSING_DATE, OVERDUE, RECENT, UNASSIGNED, name_key
 
 
 # Reference points for common destinations. Unknown labels remain available in the table.
@@ -41,17 +41,21 @@ PLACES = {
 
 
 def destination_summary(report):
-    totals = report.assign(overdue=report["Sales recency"].eq(OVERDUE)).groupby("Destination", as_index=False).agg(
+    recency = report["Sales recency"]
+    totals = report.assign(
+        overdue=recency.eq(OVERDUE), recent=recency.eq(RECENT), date_review=recency.isin([CHECK_DATE, MISSING_DATE]),
+    ).groupby("Destination", as_index=False).agg(
         Hotels=("Hotel", "size"), Overdue=("overdue", "sum"),
+        Recently_sold=("recent", "sum"), Dates_to_review=("date_review", "sum"),
     )
     return totals.sort_values(["Overdue", "Hotels", "Destination"], ascending=[False, False, True])
 
 
-def world_chart(totals, *, height=370):
+def world_chart(totals, *, height=370, focus=None):
     world = json.loads((Path(__file__).resolve().parent / "assets" / "world-countries.topojson").read_text(encoding="utf-8"))
     terrain = alt.Chart(
         alt.InlineData(values=world, format=alt.TopoDataFormat(type="topojson", feature="countries"))
-    ).mark_geoshape(fill="#e8e0e8", stroke="#fffafc", strokeWidth=0.45)
+    ).mark_geoshape(fill="#e8e0e8", stroke="#fffafc", strokeWidth=0.45, clip=True)
 
     points = []
     excluded = []
@@ -66,17 +70,27 @@ def world_chart(totals, *, height=370):
         points.append({
             **row, "Longitude": longitude, "Latitude": latitude,
             "Sales": "Overdue hotels" if row["Overdue"] else "No overdue hotels",
+            "Active": destination == focus,
         })
     selection = alt.selection_point(name="destination_map", fields=["Destination"], on="click", toggle=False)
     chart = terrain
     if points:
-        bubbles = alt.Chart(pd.DataFrame(points)).mark_circle(opacity=0.88, stroke="white", strokeWidth=1.6, cursor="pointer").encode(
+        bubbles = alt.Chart(pd.DataFrame(points)).mark_circle(opacity=0.88, stroke="white", clip=True, cursor="pointer").encode(
             longitude="Longitude:Q", latitude="Latitude:Q",
             size=alt.Size("Hotels:Q", scale=alt.Scale(range=[120, 820]), legend=None),
+            strokeWidth=alt.condition("datum.Active", alt.value(3.4), alt.value(1.6)),
             color=alt.Color("Sales:N", scale=alt.Scale(
                 domain=["Overdue hotels", "No overdue hotels"], range=["#bf003d", "#663777"],
             ), legend=alt.Legend(title=None, orient="bottom-left")),
-            tooltip=["Destination:N", "Hotels:Q", "Overdue:Q"],
+            tooltip=["Destination:N", "Hotels:Q", "Overdue:Q",
+                     alt.Tooltip("Recently_sold:Q", title="Recently sold"),
+                     alt.Tooltip("Dates_to_review:Q", title="Dates to review")],
         ).add_params(selection)
         chart = terrain + bubbles
-    return chart.project(type="equalEarth").properties(height=height).configure_view(stroke=None), excluded, bool(points)
+    coordinates = PLACES.get(name_key(focus)) if focus else None
+    if coordinates:
+        longitude, latitude = coordinates
+        chart = chart.project(type="mercator", rotate=[-longitude, 0, 0], center=[0, latitude], scale=680)
+    else:
+        chart = chart.project(type="equalEarth")
+    return chart.properties(height=height).configure_view(stroke=None), excluded, bool(points)
