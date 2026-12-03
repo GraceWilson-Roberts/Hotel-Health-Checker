@@ -24,7 +24,7 @@ python3 -m venv .venv
 
 ## Check a destination
 
-1. Start with the sales workbook. In **Upload files**, upload an Excel or CSV file. In **SharePoint**, choose **Connect to SharePoint**, enter the workbook URL and approved Entra app details, then choose **Connect and load SharePoint**. The sales overview is available before loading Salus. Adjust **Overdue after (days)** to change the 90-day threshold.
+1. Start with the sales workbook. In **Upload files**, choose an Excel or CSV file and select **Save shared file**. In **SharePoint**, choose **Connect to SharePoint**, enter the workbook URL and approved Entra app details, then choose **Connect and load SharePoint**. The sales overview is available before loading Salus. Adjust **Overdue after (days)** to change the 90-day threshold.
 2. Load the Salus list from SharePoint using the same connection, or upload a Salus export. Map the **H code** column in both sources. The checker matches codes with case and surrounding spaces ignored and keeps leading zeros in text codes. Use text cells for codes with leading zeros in Excel. If there are multiple sales rows for a code, the checker uses the latest last-sold date. Sales rows without a code remain visible for review.
 3. Confirm which Salus values mean on sale and off sale. A hotel is on sale if any matched supplier is explicitly on sale. It is off sale only when all matched rows are explicitly off sale. A unique Salus destination takes precedence over the workbook destination. The checker reads the list behind the supplied SharePoint view.
 4. Click a marker to zoom into the destination and open its review tab. Use **Reset world view** to zoom out. Marker tooltips and the destination review show overdue and recently sold counts. Expand **Overdue and recently sold hotels** for the names and last-sold dates. Every destination has a tab, including those without a map marker.
@@ -36,7 +36,13 @@ After a scan, **Hotel cards** use photos supplied by the directory, including im
 
 **Possible match · review** suggests up to three similar directory names from the same destination. The percentage reflects name similarity, using distinctive words and spelling. Exact, unambiguous names are marked **Listed online**. Suggested matches leave the listing unconfirmed. **Open directory** links to the scanned page, and **Open hotel** appears when the scan finds an individual link for the best match. Scores, alternatives and links are included in the CSV.
 
-To remember a match, open **Review website name** on a hotel card, select the name shown in the current scan, and choose **Confirm name**. Confirmations use the destination and H code and stay on this computer across restarts. The app still checks whether the confirmed name appears in a later scan before marking it **Listed online**. To correct a confirmation, choose another scanned name or select **Forget confirmed name**. Confirmations in **Sample data** last only for that session.
+To remember a match, open **Review website name** on a hotel card, select the name shown in the current scan, and choose **Confirm name**. Confirmations use the destination and H code and stay in the app’s data directory across restarts. The app still checks whether the confirmed name appears in a later scan before marking it **Listed online**. To correct a confirmation, choose another scanned name or select **Forget confirmed name**. Confirmations in **Sample data** last only for that session.
+
+## Shared files
+
+The uploaded sales workbook and Salus file are saved independently. They stay available to everyone on the same app until someone selects **Replace shared file** for that source. Use **Refresh shared files** to read any replacements in an open tab. Files read through a live SharePoint connection stay in the signed-in session.
+
+For a hosted deployment, set `HOTEL_HEALTH_CHECKER_DATA_DIR` to a writable persistent storage directory shared by the app instances serving the site. The directory holds uploaded sales and Salus files, branding assets and name confirmations. Without that variable, the app uses `%LOCALAPPDATA%/HotelHealthChecker` on Windows or `~/.hotel-health-checker` elsewhere. Separate local installations have separate files.
 
 ## Microsoft 365 setup for live SharePoint reads
 
@@ -46,7 +52,9 @@ To prefill these values, create an ignored `sources.local.toml` file beside `app
 
 ## Header branding
 
-Select **Edit header** below the banner to upload a hero image, a Virgin Atlantic Holidays logo, or both. The logo replaces the brand text in the upper left. Images are saved on this computer and take precedence over bundled files. You can supply bundled assets as `assets/banners/header.jpg` and `assets/virgin-atlantic-holidays-logo.png`.
+Select **Edit branding** below the banner to upload a hero image, a Virgin Atlantic Holidays logo, or both. The logo replaces the brand text in the upper left. Images are shared across the app’s users and take precedence over bundled files. You can supply bundled assets as `assets/banners/header.jpg` and `assets/virgin-atlantic-holidays-logo.png`.
+
+The dashboard uses Century Gothic when it is installed in a viewer’s browser environment. To use it for the whole site, upload approved regular and bold font files through **Edit branding**. The app accepts WOFF2, WOFF, TTF and OTF files up to 5 MB and keeps them in the app’s shared data directory.
 
 ## Try the sample files
 

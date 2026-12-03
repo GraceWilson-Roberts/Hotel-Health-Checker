@@ -1,15 +1,12 @@
 from contextlib import closing
-import os
-from pathlib import Path
 import sqlite3
 
+from app_storage import data_directory
 from checker import code_key, name_key
 
 
 def confirmation_database():
-    if data_root := os.environ.get("LOCALAPPDATA"):
-        return Path(data_root) / "HotelHealthChecker" / "confirmations.sqlite3"
-    return Path.home() / ".hotel-health-checker" / "confirmations.sqlite3"
+    return data_directory() / "confirmations.sqlite3"
 
 
 def read_confirmations(path):

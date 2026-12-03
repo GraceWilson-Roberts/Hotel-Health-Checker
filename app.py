@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from banner_photos import banner_html, brand_html, header_photo, save_header_images
+from brand_fonts import brand_font_style, font_type, save_fonts
 from checker import (
     CHECK_DATE, MISSING_DATE, ON_SALE, OVERDUE, RECENT, UNASSIGNED,
     add_salus, add_website, name_key, sales_portfolio,
@@ -19,6 +20,7 @@ from holiday_directory import DirectoryCheck, DirectoryError, destination_url, s
 from review_store import confirmation_database, read_confirmations
 from review_view import show_report
 from sharepoint_sources import SharePointError, SharePointReader, list_source, workbook_source
+from shared_uploads import read_shared_upload, save_shared_upload, upload_path
 
 ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / "samples"
@@ -40,8 +42,29 @@ def read_table(file, section, *, csv=False):
         return None
 
 
-def read_upload(upload, section):
-    return read_table(upload, section, csv=upload.name.lower().endswith(".csv"))
+def shared_table(slot, section):
+    try:
+        saved = read_shared_upload(slot)
+    except (ValueError, OSError):
+        st.error(f"Could not read the shared {section}. You can upload a replacement.")
+        saved = None
+
+    with st.form(f"shared_upload_{slot}", border=False, clear_on_submit=True):
+        upload = st.file_uploader(f"Upload {section}", type=["csv", "xlsx"], key=f"upload_{slot}")
+        submitted = st.form_submit_button("Replace shared file" if saved else "Save shared file")
+    if submitted and upload is None:
+        st.error("Choose a file to save.")
+    elif submitted:
+        try:
+            saved = save_shared_upload(slot, upload.name, upload.getvalue())
+        except (ValueError, OSError) as error:
+            st.error(f"Could not save the shared {section}. {error}")
+        else:
+            st.success("Shared file saved.")
+    if saved is None:
+        return None
+    st.text(f"Shared file · {saved.name}")
+    return read_table(BytesIO(saved.contents), section.capitalize(), csv=saved.is_csv)
 
 
 def connect_sharepoint(tenant, client, workbook_url, supplier_url, options, *, connect):
@@ -99,17 +122,28 @@ def sharepoint_dialog(sources):
             st.rerun()
 
 
-@st.dialog("Edit header")
-def header_photo_dialog():
+@st.dialog("Edit branding")
+def branding_dialog():
     with st.form("header_images", border=False):
         st.caption("Choose JPG, PNG or WebP files up to 5 MB each.")
         hero = st.file_uploader("Hero image", type=["jpg", "jpeg", "png", "webp"])
         logo = st.file_uploader("Virgin Atlantic Holidays logo", type=["jpg", "jpeg", "png", "webp"])
-        submitted = st.form_submit_button("Save header", type="primary")
+        st.caption("Add approved web font files if Century Gothic is unavailable on a viewer’s computer.")
+        regular = st.file_uploader("Century Gothic regular", type=["woff2", "woff", "ttf", "otf"])
+        bold = st.file_uploader("Century Gothic bold", type=["woff2", "woff", "ttf", "otf"])
+        submitted = st.form_submit_button("Save branding", type="primary")
     if submitted:
         photos = {slot: upload.getvalue() for slot, upload in (("header", hero), ("logo", logo)) if upload is not None}
+        fonts = {slot: upload.getvalue() for slot, upload in (("regular", regular), ("bold", bold)) if upload is not None}
+        if not photos and not fonts:
+            st.error("Choose an image or font file to save.")
+            return
         try:
-            save_header_images(photos)
+            for contents in fonts.values():
+                font_type(contents)
+            if photos:
+                save_header_images(photos)
+            save_fonts(fonts)
         except (OSError, ValueError) as error:
             st.error(str(error))
         else:
@@ -138,7 +172,7 @@ def private_link(label, url):
         st.caption("Use an HTTPS SharePoint address when connecting.")
 
 
-def load_table(section, url, direct, live_data):
+def load_table(slot, section, url, direct, live_data):
     private_link(f"Open {section} in SharePoint ↗", url)
     if direct:
         if live_data is None:
@@ -148,8 +182,7 @@ def load_table(section, url, direct, live_data):
         if section == "sales workbook":
             return read_table(BytesIO(live_data), "Sales workbook")
         return pd.DataFrame(live_data)
-    upload = st.file_uploader(f"Upload {section}", type=["csv", "xlsx"])
-    return read_upload(upload, section.capitalize()) if upload is not None else None
+    return shared_table(slot, section)
 
 
 def sales_input(demo, workbook_url, direct, workbook):
@@ -158,7 +191,7 @@ def sales_input(demo, workbook_url, direct, workbook):
         st.caption("Fictional sales workbook · as of 3 December 2026")
         return table[["H code", "Hotel", "Destination", "Last sold date"]].itertuples(index=False, name=None)
 
-    table = load_table("sales workbook", workbook_url, direct, workbook)
+    table = load_table("sales", "sales workbook", workbook_url, direct, workbook)
     if table is None:
         return None
     if table.empty:
@@ -194,7 +227,7 @@ def salus_input(demo, supplier_url, direct, live_rows):
         table = pd.read_csv(SAMPLES / "sample-suppliers.csv", dtype=str, keep_default_na=False)
         return table[["H code", "Destination", "Supplier", "Status"]].itertuples(index=False, name=None), {"On sale"}, {"Off sale"}
 
-    table = load_table("Salus supplier list", supplier_url, direct, live_rows)
+    table = load_table("salus", "Salus supplier list", supplier_url, direct, live_rows)
     if table is None:
         return None, set(), set()
     if table.empty:
@@ -318,6 +351,8 @@ def website_evidence(destination, evidence):
 
 st.set_page_config(page_title="Hotel Health Checker | Virgin Atlantic Holidays", layout="wide")
 st.html(ROOT / "dashboard.css")
+if font_css := brand_font_style():
+    st.html(font_css)
 
 config = ROOT / "sources.local.toml"
 try:
@@ -335,9 +370,13 @@ st.html(banner_html(
 
 toolbar, connection = st.columns([3, 2], vertical_alignment="center")
 with toolbar:
-    mode = st.segmented_control("Data source mode", ["SharePoint", "Upload files", "Sample data"], default="SharePoint", label_visibility="collapsed")
-    if st.button("Edit header", type="tertiary"):
-        header_photo_dialog()
+    have_shared_files = any(upload_path(slot).is_file() for slot in ("sales", "salus"))
+    mode = st.segmented_control(
+        "Data source mode", ["SharePoint", "Upload files", "Sample data"],
+        default="Upload files" if have_shared_files else "SharePoint", key="data_source_mode", label_visibility="collapsed",
+    )
+    if st.button("Edit branding", type="tertiary"):
+        branding_dialog()
 direct = mode in ("SharePoint", None)
 demo = mode == "Sample data"
 sources = st.session_state.get("sharepoint_sources", sources)
@@ -351,6 +390,9 @@ if direct:
         sources.get("tenant_id", ""), sources.get("client_id", ""), workbook_url, supplier_url, connection,
         connect=st.session_state.pop("connect_sharepoint_now", False),
     )
+elif not demo:
+    connection.caption("Saved files are available to everyone using this site.")
+    connection.button("Refresh shared files")
 
 sales_column, salus_column = st.columns(2, gap="medium")
 with sales_column, st.container(border=True, key="sales_panel"):

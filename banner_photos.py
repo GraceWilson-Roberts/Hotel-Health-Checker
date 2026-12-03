@@ -1,13 +1,10 @@
 from base64 import b64encode
 from html import escape
 from io import BytesIO
-import os
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from PIL import Image
 
-from review_store import confirmation_database
+from app_storage import data_directory, replace_file
 
 
 IMAGE_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
@@ -29,7 +26,7 @@ def photo_type(contents):
 
 
 def local_banner_folder():
-    return confirmation_database().parent / "banner-photos"
+    return data_directory() / "banner-photos"
 
 
 def save_header_images(images):
@@ -38,16 +35,8 @@ def save_header_images(images):
     for contents in images.values():
         photo_type(contents)
     folder = local_banner_folder()
-    folder.mkdir(parents=True, exist_ok=True)
     for slot, contents in images.items():
-        with NamedTemporaryFile(dir=folder, delete=False) as temporary:
-            path = Path(temporary.name)
-            try:
-                temporary.write(contents)
-                temporary.close()
-                os.replace(path, folder / slot)
-            finally:
-                path.unlink(missing_ok=True)
+        replace_file(folder / slot, contents)
 
 
 def image_data(paths):

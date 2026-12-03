@@ -1,3 +1,14 @@
+:root {
+  --hotel-health-font: "Century Gothic Shared", "Century Gothic", Arial, sans-serif;
+}
+[data-testid="stApp"],
+[data-testid="stApp"] :is(p, label, input, textarea, button, [role="combobox"], [data-testid="stMetricLabel"]),
+[data-testid="stVegaLiteChart"] svg text {
+  font-family: var(--hotel-health-font) !important;
+}
+[data-testid="stApp"] :is(h1, h2, h3, h4, h5, h6, strong, [data-testid="stMetricValue"]) {
+  font-family: "Century Gothic Shared Bold", var(--hotel-health-font) !important;
+}
 .block-container {
   max-width: 1320px;
   padding-top: 3.1rem;
