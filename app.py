@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import pandas as pd
 import streamlit as st
 
-from banner_photos import banner_html, brand_html, header_photo, save_header_photo
+from banner_photos import banner_html, brand_html, header_photo, save_header_images
 from checker import (
     CHECK_DATE, MISSING_DATE, ON_SALE, OVERDUE, RECENT, UNASSIGNED,
     add_salus, add_website, name_key, sales_portfolio,
@@ -99,12 +99,17 @@ def sharepoint_dialog(sources):
             st.rerun()
 
 
-@st.dialog("Add header photo")
+@st.dialog("Edit header")
 def header_photo_dialog():
-    upload = st.file_uploader("Header photo", type=["jpg", "jpeg", "png", "webp"], help="Up to 5 MB.")
-    if st.button("Save header photo", type="primary", disabled=upload is None):
+    with st.form("header_images", border=False):
+        st.caption("Choose JPG, PNG or WebP files up to 5 MB each.")
+        hero = st.file_uploader("Hero image", type=["jpg", "jpeg", "png", "webp"])
+        logo = st.file_uploader("Virgin Atlantic Holidays logo", type=["jpg", "jpeg", "png", "webp"])
+        submitted = st.form_submit_button("Save header", type="primary")
+    if submitted:
+        photos = {slot: upload.getvalue() for slot, upload in (("header", hero), ("logo", logo)) if upload is not None}
         try:
-            save_header_photo(upload.getvalue())
+            save_header_images(photos)
         except (OSError, ValueError) as error:
             st.error(str(error))
         else:
@@ -331,7 +336,7 @@ st.html(banner_html(
 toolbar, connection = st.columns([3, 2], vertical_alignment="center")
 with toolbar:
     mode = st.segmented_control("Data source mode", ["SharePoint", "Upload files", "Sample data"], default="SharePoint", label_visibility="collapsed")
-    if hero_photo is None and st.button("Add header photo", type="tertiary"):
+    if st.button("Edit header", type="tertiary"):
         header_photo_dialog()
 direct = mode in ("SharePoint", None)
 demo = mode == "Sample data"

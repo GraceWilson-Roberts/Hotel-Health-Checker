@@ -40,7 +40,11 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
   box-shadow: 0 14px 32px #650b3420;
   isolation: isolate;
 }
-.holiday-hero .banner-photo { object-position: center 68%; }
+.holiday-hero.banner-with-photo {
+  display: flex; align-items: center;
+  min-height: clamp(14rem, 22vw, 19.5rem);
+}
+.holiday-hero .banner-photo { object-position: center 62%; }
 .holiday-hero::after {
   content: ""; position: absolute; z-index: -1;
   border: 1px solid #ffffff39; border-radius: 50%;

@@ -32,18 +32,22 @@ def local_banner_folder():
     return confirmation_database().parent / "banner-photos"
 
 
-def save_header_photo(contents):
-    photo_type(contents)
+def save_header_images(images):
+    if not images or images.keys() - {"header", "logo"}:
+        raise ValueError("Choose a hero image or logo.")
+    for contents in images.values():
+        photo_type(contents)
     folder = local_banner_folder()
     folder.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=folder, delete=False) as temporary:
-        path = Path(temporary.name)
-        try:
-            temporary.write(contents)
-            temporary.close()
-            os.replace(path, folder / "header")
-        finally:
-            path.unlink(missing_ok=True)
+    for slot, contents in images.items():
+        with NamedTemporaryFile(dir=folder, delete=False) as temporary:
+            path = Path(temporary.name)
+            try:
+                temporary.write(contents)
+                temporary.close()
+                os.replace(path, folder / slot)
+            finally:
+                path.unlink(missing_ok=True)
 
 
 def image_data(paths):
@@ -70,7 +74,10 @@ def header_photo(bundled_folder):
 
 
 def brand_html(asset_dir):
-    logo = image_data(asset_dir / f"virgin-atlantic-holidays-logo.{ext}" for ext in ("png", "webp", "jpg"))
+    logo = image_data([
+        local_banner_folder() / "logo",
+        *(asset_dir / f"virgin-atlantic-holidays-logo.{ext}" for ext in ("png", "webp", "jpg", "jpeg")),
+    ])
     mark = (
         f'<img class="holiday-logo" src="{logo}" alt="Virgin Atlantic Holidays">'
         if logo else '<span class="holiday-logo-text">Virgin Atlantic <strong>Holidays</strong></span>'
