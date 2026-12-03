@@ -13,11 +13,11 @@ from checker import (
     add_salus, add_website, name_key, sales_portfolio,
 )
 from destination_map import destination_summary, world_chart
+from holiday_directory import DirectoryCheck, DirectoryError, destination_url, scan_directory
 from sharepoint_sources import SharePointError, SharePointReader, list_source, workbook_source
 
 ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / "samples"
-DESTINATION_BASE = "https://www.virginatlantic.com/holidays/destinations/"
 CODE_HEADERS = {"h code", "hcode", "hotel code", "property code"}
 HOTEL_HEADERS = {"hotel", "hotel name", "property", "property name", "hotel description"}
 DESTINATION_HEADERS = {"destination", "destination name", "resort", "location", "country"}
@@ -238,25 +238,34 @@ def website_evidence(destination, evidence):
         suggested = {
             "united states": "usa", "united states of america": "usa", "u s a": "usa",
         }.get(name_key(destination), name_key(destination).replace(" ", "-"))
-        slug = st.text_input("Destination URL slug", value=suggested, key=f"slug_{destination}").strip().lower().removesuffix("-hotels")
-        if slug and all(part.isascii() and part.isalnum() for part in slug.split("-")):
-            st.link_button("Open Virgin Atlantic Holidays directory ↗", f"{DESTINATION_BASE}{slug}-hotels")
-        else:
-            st.caption("Use letters, numbers and hyphens for the URL slug.")
-        previous = evidence.get(destination)
-        with st.form(f"website_{destination}"):
-            pasted = st.text_area("Hotel names from the full destination page", "\n".join(previous or []), placeholder="One hotel name per line")
-            no_hotels = st.checkbox("The checked page shows zero hotels", value=previous == [])
-            if st.form_submit_button("Save website check"):
-                names = [line.strip() for line in pasted.splitlines() if name_key(line)]
-                if bool(names) == no_hotels:
-                    st.error("Paste the full hotel list or confirm the page showed zero hotels.")
-                else:
-                    evidence[destination] = names
-                    st.success(f"Website check saved for {destination}.")
-        if destination in evidence and st.button("Clear saved website check", key=f"clear_website_{destination}"):
-            del evidence[destination]
-            st.rerun()
+        slug = st.text_input("Destination URL slug", value=suggested, key=f"slug_{destination}")
+        try:
+            url = destination_url(slug)
+        except DirectoryError as error:
+            evidence.pop(destination, None)
+            st.caption(str(error))
+            return
+
+        check = evidence.get(destination)
+        if check is not None and check.url != url:
+            evidence.pop(destination)
+            check = None
+        left, right = st.columns([1, 2])
+        if left.button("Scan hotel listings", key=f"scan_website_{destination}", type="primary"):
+            with st.spinner(f"Reading hotel listings for {destination}…"):
+                try:
+                    check = scan_directory(url)
+                    evidence[destination] = check
+                except DirectoryError as error:
+                    evidence.pop(destination, None)
+                    check = None
+                    st.error(str(error))
+        right.link_button("Open Virgin Atlantic Holidays directory ↗", url)
+        if check is not None:
+            if check.complete:
+                st.success(f"Read all {len(check.names):,} hotels reported by the directory.")
+            else:
+                st.info(f"Read {len(check.names):,} hotel listings. The page did not confirm the full count, so unmatched hotels are unconfirmed.")
 
 
 def show_report(report, destination):
@@ -281,7 +290,7 @@ def show_report(report, destination):
     ):
         if value != any_value:
             view = view.loc[view[column].eq(value)]
-    st.caption(f"{len(view):,} of {len(scope):,} hotels shown. Website status reflects the saved destination directory check.")
+    st.caption(f"{len(view):,} of {len(scope):,} hotels shown. Website status reflects the latest directory scan for each destination.")
     st.dataframe(view, hide_index=True, width="stretch",
         column_order=["H code", "Hotel", "Destination", "Last sold", "Days since sold", "Sales recency",
                       "Salus status", "Website listing", "On-sale suppliers", "Salus source statuses", "Data notes"],
@@ -355,8 +364,8 @@ if salus is not None:
     st.caption(f"Overdue and still on sale in Salus · {priority.sum():,}")
 destination = destination_picker(report)
 evidence = {
-    "Barbados": (SAMPLES / "sample-website-hotels.txt").read_text().splitlines(),
-    "USA": ["Oceanline Resort"],
+    "Barbados": DirectoryCheck(destination_url("barbados"), tuple((SAMPLES / "sample-website-hotels.txt").read_text().splitlines()), True),
+    "USA": DirectoryCheck(destination_url("usa"), ("Oceanline Resort",), True),
 } if demo else st.session_state.setdefault("website_evidence", {})
 if not demo and destination not in {"All destinations", UNASSIGNED}:
     website_evidence(destination, evidence)

@@ -144,8 +144,8 @@ def add_website(report, evidence):
         (destination, name_key(hotel))
         for destination, hotel in report[["Destination", "Hotel"]].itertuples(index=False, name=None)
     )
-    for destination, listing in evidence.items():
-        for hotel in listing:
+    for destination, check in evidence.items():
+        for hotel in check.names:
             if key := name_key(hotel):
                 names[destination, key].add(hotel)
 
@@ -162,6 +162,8 @@ def add_website(report, evidence):
             status = "Review duplicate name"
         elif candidates:
             status = ONLINE
+        elif not evidence[destination].complete:
+            status = "Unconfirmed · partial scan"
         else:
             status = "Not found on checked page"
         checks.append(status)
