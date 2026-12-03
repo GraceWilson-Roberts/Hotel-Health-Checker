@@ -1,0 +1,55 @@
+.block-container {
+  max-width: 1320px;
+  padding-top: 3.1rem;
+  padding-bottom: 3rem;
+}
+header[data-testid="stHeader"] { background: #f8f5f7d9; }
+.holiday-brand {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem; padding: .35rem 0 .9rem;
+  color: #ab002e;
+  font-size: 1.1rem; letter-spacing: -.03em; font-weight: 700;
+}
+.holiday-brand strong { color: #301225; }
+.holiday-brand > span:last-child {
+  color: #65505e; font-size: .69rem; letter-spacing: .14em; text-align: right;
+}
+.holiday-hero {
+  overflow: hidden; border-radius: 1.25rem; position: relative;
+  color: white; padding: clamp(1.75rem, 4vw, 3.65rem);
+  background:
+    radial-gradient(ellipse at 100% 22%, #e90e52 0%, #ba0038 29%, transparent 62%),
+    linear-gradient(110deg, #39112e 0%, #650b34 56%, #a50030 100%);
+  box-shadow: 0 14px 32px #650b3420;
+  isolation: isolate;
+}
+.holiday-hero::after {
+  content: ""; position: absolute; z-index: -1;
+  border: 1px solid #ffffff39; border-radius: 50%;
+  width: 44rem; height: 18rem; transform: rotate(-32deg);
+  right: -17rem; top: -3rem;
+  box-shadow: 0 0 0 2rem #ffffff14, 0 0 0 4rem #ffffff0f;
+  pointer-events: none;
+}
+.holiday-hero h1 { color: #fff; font-size: clamp(2.2rem, 5vw, 4.1rem); line-height: 1.03; margin: 0; padding: 0; letter-spacing: -.05em; }
+.holiday-hero div { margin-top: .85rem; color: #ffeff4; font-size: clamp(.95rem, 1.9vw, 1.14rem); }
+.st-key-sales_panel, .st-key-directory_panel, .st-key-supplier_panel {
+  background-color: #fff; border: 1px solid #e9dce4 !important;
+  border-radius: 1rem !important;
+}
+@media (min-width: 769px) {
+  .st-key-sales_panel, .st-key-directory_panel, .st-key-supplier_panel { min-height: 289px; }
+}
+.st-key-sales_panel h3, .st-key-directory_panel h3, .st-key-supplier_panel h3 {
+  color: #46132f; letter-spacing: -.035em; font-size: 1.45rem;
+}
+.st-key-results_panel { margin-top: .4rem; }
+[data-testid="stMetric"] {
+  background: #fff; border-color: #eadce4 !important; border-radius: .9rem;
+}
+[data-testid="stMetricValue"] { color: #8d0035; font-weight: 700; }
+[data-testid="stFileUploaderDropzone"] { border-radius: .75rem; }
+@media (max-width: 600px) {
+  .block-container { padding-inline: 1rem; }
+  .holiday-hero::after { opacity: .45; }
+}
