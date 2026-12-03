@@ -11,6 +11,10 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
   font-size: 1.1rem; letter-spacing: -.03em; font-weight: 700;
 }
 .holiday-brand strong { color: #301225; }
+.holiday-logo {
+  display: block; width: auto; height: auto;
+  max-width: min(15.5rem, 66vw); max-height: 3.25rem; object-fit: contain;
+}
 .holiday-brand > span:last-child {
   color: #65505e; font-size: .69rem; letter-spacing: .14em; text-align: right;
 }
@@ -48,11 +52,10 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
 .holiday-hero h1 { color: #fff; font-size: clamp(2.2rem, 5vw, 4.1rem); line-height: 1.03; margin: 0; padding: 0; letter-spacing: -.05em; }
 .holiday-hero p { margin: .85rem 0 0; color: #ffeff4; font-size: clamp(.95rem, 1.9vw, 1.14rem); }
 .map-banner, .review-banner {
-  display: flex; align-items: flex-end;
-  min-height: 6.1rem; border-radius: .9rem; padding: 1.05rem 1.3rem;
+  display: flex; align-items: center; background: #c60036;
+  min-height: 4.5rem; border-radius: .9rem; padding: 1rem 1.3rem;
 }
-.review-banner { min-height: 8rem; }
-.site-banner.banner-with-photo h3 {
+.map-banner h3, .review-banner h3 {
   margin: 0; padding: 0; color: #fff; font-size: clamp(1.3rem, 2.4vw, 1.8rem); letter-spacing: -.03em;
 }
 .st-key-sales_panel, .st-key-supplier_panel, .st-key-map_panel, [class*="st-key-hotel_card_"] {
@@ -62,7 +65,7 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
 @media (min-width: 769px) {
   .st-key-sales_panel, .st-key-supplier_panel { min-height: 120px; }
 }
-.st-key-sales_panel h3, .st-key-supplier_panel h3, .st-key-map_panel h3 {
+.st-key-sales_panel h3, .st-key-supplier_panel h3 {
   color: #46132f; letter-spacing: -.035em; font-size: 1.45rem;
 }
 [data-testid="stMetric"] {

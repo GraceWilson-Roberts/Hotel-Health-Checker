@@ -115,16 +115,13 @@ def show_sales_breakdown(scope):
                     st.caption("No hotels in this group.")
 
 
-def show_report(report, destination, check, confirmations, database, banner_photo=None):
+def show_report(report, destination, check, confirmations, database):
     overview = destination == "All destinations"
     scope = report if overview else report.loc[report["Destination"].eq(destination)]
     scope = scope.sort_values("Days since sold", ascending=False, na_position="last", kind="stable")
     left, right = st.columns([3, 1], vertical_alignment="center")
     title = "All sold hotels" if overview else f"{destination} hotels"
-    if banner_photo:
-        left.html(banner_html(title, banner_photo, surface="review-banner", heading="h3"))
-    else:
-        left.subheader(title)
+    left.html(banner_html(title, surface="review-banner", heading="h3"))
     right.download_button(
         "Download CSV", scope.drop(columns="Hotel image").map(spreadsheet_safe).to_csv(index=False).encode("utf-8-sig"),
         "hotel-health-results.csv", "text/csv", width="stretch", key=f"export_{destination}",

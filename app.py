@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import pandas as pd
 import streamlit as st
 
-from banner_photos import ROLES, banner_html, destination_photo, load_banner_photos, save_banner_photo
+from banner_photos import banner_html, brand_html, header_photo
 from checker import (
     CHECK_DATE, MISSING_DATE, ON_SALE, OVERDUE, RECENT, UNASSIGNED,
     add_salus, add_website, name_key, sales_portfolio,
@@ -44,7 +44,7 @@ def read_upload(upload, section):
     return read_table(upload, section, csv=upload.name.lower().endswith(".csv"))
 
 
-def connect_sharepoint(tenant, client, workbook_url, supplier_url, options):
+def connect_sharepoint(tenant, client, workbook_url, supplier_url, options, *, connect):
     # Store data only for the current session and reset it when the sources change.
     identity = (tenant, client, workbook_url, supplier_url)
     stored = st.session_state.get("sharepoint_data", {})
@@ -52,7 +52,7 @@ def connect_sharepoint(tenant, client, workbook_url, supplier_url, options):
         stored = {"identity": identity}
         st.session_state["sharepoint_data"] = stored
 
-    if options.button("Connect and load SharePoint", type="primary", disabled=not (tenant and client and (workbook_url or supplier_url))):
+    if connect:
         stored = {"identity": identity}
         st.session_state["sharepoint_data"] = stored
         with st.spinner("Sign in to Microsoft to load the workbook and supplier list."):
@@ -80,6 +80,25 @@ def connect_sharepoint(tenant, client, workbook_url, supplier_url, options):
     return stored
 
 
+@st.dialog("Connect to SharePoint")
+def sharepoint_dialog(sources):
+    with st.form("sharepoint_connection", border=False):
+        workbook = st.text_input("Sales workbook SharePoint URL", sources.get("sales_workbook", "")).strip()
+        supplier = st.text_input("Salus SharePoint URL", sources.get("supplier_list", "")).strip()
+        tenant = st.text_input("Entra directory (tenant) ID", sources.get("tenant_id", "")).strip()
+        client = st.text_input("Entra application (client) ID", sources.get("client_id", "")).strip()
+        if st.form_submit_button("Connect and load SharePoint", type="primary"):
+            if not tenant or not client or not (workbook or supplier):
+                st.error("Enter the tenant ID, client ID and at least one SharePoint URL.")
+                return
+            st.session_state["sharepoint_sources"] = {
+                "sales_workbook": workbook, "supplier_list": supplier,
+                "tenant_id": tenant, "client_id": client,
+            }
+            st.session_state["connect_sharepoint_now"] = True
+            st.rerun()
+
+
 def choose_column(table, label, names, optional=False):
     columns = table.columns.tolist()
     index = next((i for i, column in enumerate(columns) if name_key(column) in names), None)
@@ -94,12 +113,12 @@ def private_link(label, url):
         parsed = urlsplit(url)
         host = parsed.hostname or ""
     except ValueError:
-        st.caption("Enter the HTTPS SharePoint address in Source settings.")
+        st.caption("Use an HTTPS SharePoint address when connecting.")
         return
     if parsed.scheme == "https" and host.endswith(".sharepoint.com") and not parsed.username:
         st.link_button(label, url, width="stretch")
     elif url:
-        st.caption("Enter the HTTPS SharePoint address in Source settings.")
+        st.caption("Use an HTTPS SharePoint address when connecting.")
 
 
 def load_table(section, url, direct, live_data):
@@ -211,7 +230,7 @@ def reset_world_view():
     st.session_state.pop("map_focus", None)
 
 
-def destination_tabs(report, photos):
+def destination_tabs(report):
     totals = destination_summary(report)
     labels = ["All destinations", *totals["Destination"]]
     focus = st.session_state.get("map_focus")
@@ -220,11 +239,7 @@ def destination_tabs(report, photos):
     with st.container(border=True, key="map_panel"):
         left, right = st.columns([4, 1], vertical_alignment="center")
         title = f"Map · {focus}" if focus else "World map"
-        photo = destination_photo(photos, focus) if focus else photos.get("city")
-        if photo:
-            left.html(banner_html(title, photo, surface="map-banner", heading="h3"))
-        else:
-            left.subheader(title)
+        left.html(banner_html(title, surface="map-banner", heading="h3"))
         expanded = right.toggle("Expand map", key="expand_world_map")
         chart, unmapped, has_points = world_chart(totals, height=460 if expanded else 315, focus=focus)
         if has_points:
@@ -286,60 +301,36 @@ def website_evidence(destination, evidence):
 
 st.set_page_config(page_title="Hotel Health Checker | Virgin Atlantic Holidays", layout="wide")
 st.html(ROOT / "dashboard.css")
-photos = load_banner_photos(ROOT / "assets" / "banners")
 
 config = ROOT / "sources.local.toml"
 try:
     sources = tomllib.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
 except (OSError, tomllib.TOMLDecodeError):
-    st.warning("Could not read sources.local.toml. Enter the settings below.")
+    st.warning("Could not read sources.local.toml. Use Connect to SharePoint to enter the details.")
     sources = {}
 
-st.html("""
-<div class="holiday-brand"><span>Virgin Atlantic<strong> Holidays</strong></span><span>HOTEL OPERATIONS</span></div>
-""")
-hero = st.empty()
+st.html(brand_html(ROOT / "assets"))
+st.html(banner_html(
+    "Hotel Health Checker", surface="holiday-hero", heading="h1", photo=header_photo(ROOT / "assets" / "banners"),
+    detail="Find hotels overdue for a sale and review their Salus status and website listing by destination.",
+))
 
-toolbar, settings = st.columns([3, 2], vertical_alignment="top")
+toolbar, connection = st.columns([3, 2], vertical_alignment="center")
 with toolbar:
     mode = st.segmented_control("Data source mode", ["SharePoint", "Upload files", "Sample data"], default="SharePoint", label_visibility="collapsed")
 direct = mode in ("SharePoint", None)
 demo = mode == "Sample data"
-with settings:
-    with st.expander("Banner photos"):
-        st.caption("Choose JPG, PNG or WebP files up to 5 MB each.")
-        uploads = {
-            role: st.file_uploader(label, type=["jpg", "jpeg", "png", "webp"], key=f"banner_{role}")
-            for role, label in ROLES.items()
-        }
-        if st.button("Apply banner photos", disabled=not any(uploads.values())):
-            saved = []
-            for role, upload in uploads.items():
-                if upload is None:
-                    continue
-                try:
-                    save_banner_photo(role, upload.getvalue())
-                    saved.append(ROLES[role])
-                except (ValueError, OSError) as error:
-                    st.error(f"{ROLES[role]} could not be saved. {error}")
-            if saved:
-                st.success("Saved " + ", ".join(saved) + ".")
-                photos = load_banner_photos(ROOT / "assets" / "banners")
-    with st.expander("Source settings"):
-        workbook_url = st.text_input("Sales workbook SharePoint URL", sources.get("sales_workbook", "")).strip()
-        supplier_url = st.text_input("Salus SharePoint URL", sources.get("supplier_list", "")).strip()
-        tenant_id = st.text_input("Entra directory (tenant) ID", sources.get("tenant_id", "")).strip()
-        client_id = st.text_input("Entra application (client) ID", sources.get("client_id", "")).strip()
-        st.caption("Use the Entra app registration your Microsoft 365 administrator approved for this checker.")
-    if direct and not (tenant_id and client_id and (workbook_url or supplier_url)):
-        st.caption("Add the source URLs and Entra app details in Source settings.")
-
-hero.html(banner_html(
-    "Hotel Health Checker", photos.get("coast") or photos.get("city") or photos.get("spa"),
-    surface="holiday-hero", heading="h1",
-    detail="Find hotels overdue for a sale and review their Salus status and website listing by destination.",
-))
-connected = connect_sharepoint(tenant_id, client_id, workbook_url, supplier_url, settings) if direct else {}
+sources = st.session_state.get("sharepoint_sources", sources)
+workbook_url = sources.get("sales_workbook", "")
+supplier_url = sources.get("supplier_list", "")
+connected = {}
+if direct:
+    if connection.button("Connect to SharePoint", type="primary"):
+        sharepoint_dialog(sources)
+    connected = connect_sharepoint(
+        sources.get("tenant_id", ""), sources.get("client_id", ""), workbook_url, supplier_url, connection,
+        connect=st.session_state.pop("connect_sharepoint_now", False),
+    )
 
 sales_column, salus_column = st.columns(2, gap="medium")
 with sales_column, st.container(border=True, key="sales_panel"):
@@ -371,7 +362,7 @@ report = add_salus(portfolio, salus, on_sale, off_sale)
 if salus is not None:
     priority = report["Sales recency"].eq(OVERDUE) & report["Salus status"].eq(ON_SALE)
     st.caption(f"Overdue and still on sale in Salus · {priority.sum():,}")
-destination, destination_tab = destination_tabs(report, photos)
+destination, destination_tab = destination_tabs(report)
 evidence = {
     "Barbados": DirectoryCheck(destination_url("barbados"), tuple((SAMPLES / "sample-website-hotels.txt").read_text().splitlines()), True),
     "USA": DirectoryCheck(destination_url("usa"), ("Oceanline Resort", "Outrigger Reef Waikiki Beach Resort"), True),
@@ -391,5 +382,4 @@ with destination_tab:
     if not demo and destination not in {"All destinations", UNASSIGNED}:
         website_evidence(destination, evidence)
     check = evidence.get(destination)
-    photo = photos.get("spa") if destination == "All destinations" else destination_photo(photos, destination)
-    show_report(add_website(report, evidence, confirmations), destination, check, confirmations, database, photo)
+    show_report(add_website(report, evidence, confirmations), destination, check, confirmations, database)

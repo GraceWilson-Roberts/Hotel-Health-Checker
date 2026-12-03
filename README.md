@@ -24,7 +24,7 @@ python3 -m venv .venv
 
 ## Check a destination
 
-1. Start with the sales workbook. In **Upload files**, upload an Excel or CSV file. In **SharePoint**, enter the workbook URL and approved Entra app details under **Source settings**, then choose **Connect and load SharePoint**. The sales overview is available before loading Salus. Adjust **Overdue after (days)** to change the 90-day threshold.
+1. Start with the sales workbook. In **Upload files**, upload an Excel or CSV file. In **SharePoint**, choose **Connect to SharePoint**, enter the workbook URL and approved Entra app details, then choose **Connect and load SharePoint**. The sales overview is available before loading Salus. Adjust **Overdue after (days)** to change the 90-day threshold.
 2. Load the Salus list from SharePoint using the same connection, or upload a Salus export. Map the **H code** column in both sources. The checker matches codes with case and surrounding spaces ignored and keeps leading zeros in text codes. Use text cells for codes with leading zeros in Excel. If there are multiple sales rows for a code, the checker uses the latest last-sold date. Sales rows without a code remain visible for review.
 3. Confirm which Salus values mean on sale and off sale. A hotel is on sale if any matched supplier is explicitly on sale. It is off sale only when all matched rows are explicitly off sale. A unique Salus destination takes precedence over the workbook destination. The checker reads the list behind the supplied SharePoint view.
 4. Click a marker to zoom into the destination and open its review tab. Use **Reset world view** to zoom out. Marker tooltips and the destination review show overdue and recently sold counts. Expand **Overdue and recently sold hotels** for the names and last-sold dates. Every destination has a tab, including those without a map marker.
@@ -44,9 +44,9 @@ A Microsoft 365 administrator needs to approve a single-tenant Entra app registr
 
 To prefill these values, create an ignored `sources.local.toml` file beside `app.py` with string keys `sales_workbook`, `supplier_list`, `tenant_id` and `client_id`. Locally run the app on the same computer where you will sign in. The connection is read-only and the downloaded data stays in the current Streamlit session. Use **Connect and load SharePoint** again to refresh both sources.
 
-## Banner photos
+## Header branding
 
-Open **Banner photos**, choose a coastal, city or resort and spa photo from your computer, and select **Apply banner photos**. The coastal photo is used for the dashboard hero, the city photo for the world map and USA destinations, and the spa photo for the overview hotel review banner. Destination tabs use a suitable available photo. Uploads stay on this computer and load again when you reopen the app.
+The main header uses a photo saved with an earlier version of the app. To use a different image, place it at `assets/banners/header.jpg` or use `header.png` or `header.webp` in the same folder. To display an approved Virgin Atlantic Holidays logo, place the logo at `assets/virgin-atlantic-holidays-logo.png`.
 
 ## Try the sample files
 
