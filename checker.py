@@ -10,6 +10,16 @@ def name_key(value):
     return " ".join(re.findall(r"[^\W_]+", text))
 
 
+def destinations_by_hotel(supplier_rows):
+    options = defaultdict(dict)
+    for hotel, destination in supplier_rows:
+        hotel_key = name_key(hotel)
+        destination = str(destination).strip()
+        if hotel_key and (destination_key := name_key(destination)):
+            options[hotel_key].setdefault(destination_key, destination)
+    return {hotel: next(iter(names.values())) for hotel, names in options.items() if len(names) == 1}
+
+
 def compare_hotels(sales, web_names, supplier_rows=None):
     """Compare records for one destination and keep the original sales values."""
     website = defaultdict(set)
