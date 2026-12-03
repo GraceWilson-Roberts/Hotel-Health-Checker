@@ -293,10 +293,14 @@ def show_report(report, destination):
     ):
         if value != any_value:
             view = view.loc[view[column].eq(value)]
-    st.caption(f"{len(view):,} of {len(scope):,} hotels shown. Website status reflects the latest directory scan for each destination.")
+    st.caption(f"{len(view):,} of {len(scope):,} hotels shown. Review possible matches before treating them as confirmed listings.")
     st.dataframe(view, hide_index=True, width="stretch",
         column_order=["H code", "Hotel", "Destination", "Last sold", "Days since sold", "Sales recency",
-                      "Salus status", "Website listing", "On-sale suppliers", "Salus source statuses", "Data notes"],
+                      "Salus status", "Website listing", "Name similarity %", "Website match", "Other possible listings",
+                      "On-sale suppliers", "Salus source statuses", "Data notes"],
+        column_config={"Name similarity %": st.column_config.NumberColumn(
+            "Name similarity", format="%d%%", help="A name similarity score. Review suggested matches before treating them as confirmed.",
+        )},
     )
 
 
@@ -368,7 +372,7 @@ if salus is not None:
 destination = destination_picker(report)
 evidence = {
     "Barbados": DirectoryCheck(destination_url("barbados"), tuple((SAMPLES / "sample-website-hotels.txt").read_text().splitlines()), True),
-    "USA": DirectoryCheck(destination_url("usa"), ("Oceanline Resort",), True),
+    "USA": DirectoryCheck(destination_url("usa"), ("Oceanline Resort", "Outrigger Reef Waikiki Beach Resort"), True),
 } if demo else st.session_state.setdefault("website_evidence", {})
 if not demo and destination not in {"All destinations", UNASSIGNED}:
     website_evidence(destination, evidence)

@@ -2,6 +2,8 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from datetime import date, datetime
+from difflib import SequenceMatcher
+from functools import lru_cache
 from numbers import Real
 
 import pandas as pd
@@ -15,6 +17,12 @@ OFF_SALE = "Off sale"
 ONLINE = "Listed online"
 UNASSIGNED = "Unassigned destination"
 WEB_UNCHECKED = "Not checked"
+POSSIBLE_MATCH = "Possible match · review"
+GENERIC_NAME_WORDS = frozenset({
+    "a", "an", "and", "at", "by", "for", "in", "of", "on", "the", "to",
+    "accommodation", "apartment", "apartments", "beach", "collection", "hotel", "hotels",
+    "inn", "lodge", "resort", "resorts", "spa", "suite", "suites", "villa", "villas",
+})
 
 
 def name_key(value):
@@ -138,8 +146,43 @@ def add_salus(portfolio, salus_rows, on_sale, off_sale):
     return report
 
 
+@lru_cache(maxsize=8192)
+def distinctive_name(key):
+    words = tuple(word for word in key.split() if word not in GENERIC_NAME_WORDS)
+    return " ".join(words), frozenset(words)
+
+
+def name_similarity(left, right):
+    left_text, left_words = distinctive_name(left)
+    right_text, right_words = distinctive_name(right)
+    shared = len(left_words & right_words)
+    if not left_words or not right_words:
+        return 0
+    if shared >= 2:
+        containment = shared / min(len(left_words), len(right_words))
+        overlap = 2 * shared / (len(left_words) + len(right_words))
+        spelling = SequenceMatcher(None, left_text, right_text).ratio()
+        return min(99, round(100 * (0.47 * containment + 0.31 * overlap + 0.22 * spelling)))
+
+    # Catch close spelling differences while avoiding generic and short names.
+    if min(len(left_text), len(right_text)) >= 9:
+        spelling = SequenceMatcher(None, left, right).ratio()
+        if spelling >= 0.9:
+            return round(95 * spelling)
+    return 0
+
+
+def similar_listings(key, listings):
+    candidates = []
+    for other_key, names in listings.items():
+        score = name_similarity(key, other_key)
+        if score >= 70:
+            candidates.append((score, min(names, key=lambda name: (name.casefold(), name))))
+    return sorted(candidates, key=lambda match: (-match[0], match[1].casefold()))[:3]
+
+
 def add_website(report, evidence):
-    names = defaultdict(set)
+    names = defaultdict(lambda: defaultdict(set))
     duplicates = Counter(
         (destination, name_key(hotel))
         for destination, hotel in report[["Destination", "Hotel"]].itertuples(index=False, name=None)
@@ -147,25 +190,43 @@ def add_website(report, evidence):
     for destination, check in evidence.items():
         for hotel in check.names:
             if key := name_key(hotel):
-                names[destination, key].add(hotel)
+                names[destination][key].add(hotel)
 
     checks = []
     matches = []
+    scores = []
+    alternatives = []
     for destination, hotel in report[["Destination", "Hotel"]].itertuples(index=False, name=None):
         key = name_key(hotel)
-        candidates = names[destination, key]
+        listings = names[destination]
+        exact = listings.get(key, set())
+        match = " | ".join(sorted(exact))
+        score = None
+        other_matches = ""
         if destination not in evidence:
             status = WEB_UNCHECKED
         elif not key:
             status = "Missing hotel name"
-        elif duplicates[destination, key] > 1 or len(candidates) > 1:
+        elif duplicates[destination, key] > 1 or len(exact) > 1:
             status = "Review duplicate name"
-        elif candidates:
+        elif exact:
             status = ONLINE
+            score = 100
+        elif suggestions := similar_listings(key, listings):
+            status = POSSIBLE_MATCH
+            score, match = suggestions[0]
+            other_matches = " | ".join(f"{name} ({value}%)" for value, name in suggestions[1:])
         elif not evidence[destination].complete:
             status = "Unconfirmed · partial scan"
         else:
             status = "Not found on checked page"
         checks.append(status)
-        matches.append(" | ".join(sorted(candidates)))
-    return report.assign(**{"Website listing": checks, "Website match": matches})
+        matches.append(match)
+        scores.append(score)
+        alternatives.append(other_matches)
+    return report.assign(**{
+        "Website listing": checks,
+        "Website match": matches,
+        "Name similarity %": pd.array(scores, dtype="Int64"),
+        "Other possible listings": alternatives,
+    })

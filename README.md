@@ -32,6 +32,8 @@ python3 -m venv .venv
 
 **Upload files** remains available for a workbook and supplier export. With either mode, web scanning runs from your computer. If the page loads hotel cards with JavaScript, the app tries installed Microsoft Edge, Google Chrome or Chromium. The public site must be reachable from the machine running the app.
 
+**Possible match · review** suggests up to three similar directory names from the same destination. The percentage reflects name similarity, using distinctive words and spelling. It is not a probability of a match. Exact, unambiguous names are marked **Listed online**; suggested matches leave the listing unconfirmed. Scores and alternatives are included in the CSV.
+
 ## Microsoft 365 setup for live SharePoint reads
 
 A Microsoft 365 administrator needs to approve a single-tenant Entra app registration for this checker. In the registration, add **Mobile and desktop applications** with the redirect URI `http://localhost`. Add the **SharePoint** API delegated permission **AllSites.Read** and grant consent under your organisation's policy. This uses the signed-in user's existing SharePoint access. The app doesn't need a client secret. Give the checker the **Directory (tenant) ID** and **Application (client) ID** from the registration overview.
@@ -40,4 +42,4 @@ To prefill these values, create an ignored `sources.local.toml` file beside `app
 
 ## Try the sample files
 
-Choose **Sample data** to explore a fictional set of hotels across five destinations. The map works locally using the World Atlas 2.0.2 country outlines, derived from Natural Earth and bundled with its licence in `assets/`.
+Choose **Sample data** to explore example hotels across five destinations. Select **USA** to see the Outrigger name suggestion. Sample sale dates, H codes and supplier statuses are fictional. The map works locally using the World Atlas 2.0.2 country outlines, derived from Natural Earth and bundled with its licence in `assets/`.
