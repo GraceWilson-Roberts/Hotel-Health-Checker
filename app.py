@@ -238,9 +238,12 @@ def website_evidence(destination, evidence):
         suggested = {
             "united states": "usa", "united states of america": "usa", "u s a": "usa",
         }.get(name_key(destination), name_key(destination).replace(" ", "-"))
-        slug = st.text_input("Destination URL slug", value=suggested, key=f"slug_{destination}")
+        address = st.text_input(
+            "Destination URL or slug", value=suggested, key=f"slug_{destination}",
+            help="Use a slug such as usa, or paste the official destination page address from your browser.",
+        )
         try:
-            url = destination_url(slug)
+            url = destination_url(address)
         except DirectoryError as error:
             evidence.pop(destination, None)
             st.caption(str(error))
@@ -252,7 +255,7 @@ def website_evidence(destination, evidence):
             check = None
         left, right = st.columns([1, 2])
         if left.button("Scan hotel listings", key=f"scan_website_{destination}", type="primary"):
-            with st.spinner(f"Reading hotel listings for {destination}…"):
+            with st.spinner(f"Reading hotel listings for {destination}. If a browser window opens, complete any region or cookie prompt there."):
                 try:
                     check = scan_directory(url)
                     evidence[destination] = check

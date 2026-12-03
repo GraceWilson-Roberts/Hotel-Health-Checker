@@ -13,7 +13,8 @@ from checker import name_key
 
 
 BASE = "https://www.virginatlantic.com/holidays/destinations/"
-ALLOWED_HOSTS = {"www.virginatlantic.com", "virginatlantic.com"}
+ALLOWED_HOSTS = {"www.virginatlantic.com", "virginatlantic.com", "holidays.virginatlantic.com"}
+LOCALE_PREFIX = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2})?|[a-z]{2}/[a-z]{2})(?=/holidays/)", re.I)
 HOTEL_TYPES = {"hotel", "resort", "lodgingbusiness", "motel", "bedandbreakfast"}
 MORE_RESULTS = re.compile(r"^(?:load|show|view|see) more(?: hotels| accommodations?| results?)?$", re.I)
 RESULT_COUNT = re.compile(
@@ -27,6 +28,10 @@ class DirectoryError(Exception):
     pass
 
 
+class DirectoryRedirectError(DirectoryError):
+    pass
+
+
 @dataclass(frozen=True)
 class DirectoryCheck:
     url: str
@@ -34,23 +39,50 @@ class DirectoryCheck:
     complete: bool = False
 
 
-def destination_url(slug):
-    slug = slug.strip().lower().removesuffix("-hotels")
+def destination_url(value):
+    value = value.strip()
+    if "://" in value:
+        if is_directory_address(value):
+            return value
+        raise DirectoryError("Use an official Virgin Atlantic Holidays destination page URL.")
+    slug = value.lower().removesuffix("-hotels")
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
-        raise DirectoryError("Use letters, numbers and hyphens for the destination URL slug.")
+        raise DirectoryError("Enter the destination slug or the full Virgin Atlantic Holidays destination URL.")
     return f"{BASE}{slug}-hotels"
 
 
-def is_directory_address(url):
+def holidays_path(url):
     try:
         parts = urlsplit(url)
-        return (
-            parts.scheme == "https" and parts.hostname in ALLOWED_HOSTS
-            and parts.username is None and parts.port is None
-            and parts.path.startswith("/holidays/destinations/")
-        )
+        if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS or parts.username is not None or parts.port is not None:
+            return ""
     except ValueError:
-        return False
+        return ""
+    path = unquote(parts.path).rstrip("/")
+    if "\\" in path or "%" in path or any(part in {".", ".."} for part in path.split("/")):
+        return ""
+    return LOCALE_PREFIX.sub("", path, count=1)
+
+
+def is_directory_address(url):
+    path = holidays_path(url).lower().removesuffix(".html")
+    if path.startswith("/holidays/destinations/"):
+        return bool(path.rsplit("/", 1)[-1]) and not path.endswith("-browse")
+    return bool(re.fullmatch(r"/holidays/[a-z0-9]+(?:-[a-z0-9]+)*-hotels", path))
+
+
+def redirect_error(url):
+    try:
+        parts = urlsplit(url)
+        target = (parts.hostname or "") + parts.path
+    except ValueError:
+        target = ""
+    destination = f" It sent the scan to {target[:240]}." if target else ""
+    return DirectoryRedirectError(
+        "The website sent the scanner to a page outside the destination directory."
+        + destination
+        + " Open the directory in your browser and paste the final destination page address into the scanner."
+    )
 
 
 def clean_name(value):
@@ -81,12 +113,9 @@ def structured_names(value):
 
 def property_slug(href, url):
     try:
-        target = urlsplit(urljoin(url, href))
+        path = holidays_path(urljoin(url, href)).removesuffix(".html")
     except ValueError:
         return ""
-    if target.scheme != "https" or target.hostname not in ALLOWED_HOSTS:
-        return ""
-    path = unquote(target.path).rstrip("/")
     if path.startswith("/holidays/destinations/") and path.endswith("-browse"):
         return path.rsplit("/", 1)[-1].removesuffix("-browse")
     match = re.fullmatch(r"/holidays/(?:accommodation|hotels)/([a-z0-9][a-z0-9-]+)", path, re.I)
@@ -143,36 +172,38 @@ def parse_directory(html, url):
 
 
 def fetch_html(url):
-    for _ in range(4):
-        if not is_directory_address(url):
-            raise DirectoryError("The website redirected outside the Virgin Atlantic Holidays destination directory.")
-        try:
-            with requests.get(
-                url, headers={"Accept": "text/html, application/xhtml+xml"}, timeout=(6, 12),
-                allow_redirects=False, stream=True,
-            ) as response:
-                if response.is_redirect:
-                    url = urljoin(url, response.headers["Location"])
-                    continue
-                if response.status_code != 200:
-                    raise DirectoryError(f"The destination page could not be read (HTTP {response.status_code}).")
-                pieces = bytearray()
-                for chunk in response.iter_content(65536):
-                    pieces.extend(chunk)
-                    if len(pieces) > 12_000_000:
-                        raise DirectoryError("This destination page is too large to scan.")
-                if "charset=" in response.headers.get("Content-Type", "").lower() and response.encoding:
-                    try:
-                        return pieces.decode(response.encoding, errors="replace"), url
-                    except LookupError:
-                        pass
-                return bytes(pieces), url
-        except requests.RequestException:
-            raise DirectoryError("Could not connect to the Virgin Atlantic Holidays website from this computer.") from None
-    raise DirectoryError("The destination page redirected too many times.")
+    # Keep first-party region cookies while following canonical links.
+    with requests.Session() as session:
+        for _ in range(5):
+            if not is_directory_address(url):
+                raise redirect_error(url)
+            try:
+                with session.get(
+                    url, headers={"Accept": "text/html, application/xhtml+xml"}, timeout=(6, 12),
+                    allow_redirects=False, stream=True,
+                ) as response:
+                    if response.is_redirect:
+                        url = urljoin(url, response.headers["Location"])
+                        continue
+                    if response.status_code != 200:
+                        raise DirectoryError(f"The destination page could not be read (HTTP {response.status_code}).")
+                    pieces = bytearray()
+                    for chunk in response.iter_content(65536):
+                        pieces.extend(chunk)
+                        if len(pieces) > 12_000_000:
+                            raise DirectoryError("This destination page is too large to scan.")
+                    if "charset=" in response.headers.get("Content-Type", "").lower() and response.encoding:
+                        try:
+                            return pieces.decode(response.encoding, errors="replace"), url
+                        except LookupError:
+                            pass
+                    return bytes(pieces), url
+            except requests.RequestException:
+                raise DirectoryError("Could not connect to the Virgin Atlantic Holidays website from this computer.") from None
+    raise DirectoryRedirectError("The destination page redirected too many times. Try opening it in your browser first.")
 
 
-def launch_browser(playwright):
+def launch_browser(playwright, *, visible=False):
     # Reuse an installed browser on Windows so there is no separate Chromium download.
     candidates = [{"channel": "msedge"}, {"channel": "chrome"}]
     if path := shutil.which("chromium"):
@@ -180,27 +211,38 @@ def launch_browser(playwright):
     candidates.append({})
     for options in candidates:
         try:
-            return playwright.chromium.launch(headless=True, timeout=5500, **options)
+            return playwright.chromium.launch(headless=not visible, timeout=5500, **options)
         except BrowserError:
             continue
     raise DirectoryError("A rendered page needs Microsoft Edge, Google Chrome, or Playwright Chromium.")
 
 
-def scan_browser(url):
-    with sync_playwright() as playwright, launch_browser(playwright) as browser:
+def scan_browser(url, *, visible=False):
+    with sync_playwright() as playwright, launch_browser(playwright, visible=visible) as browser:
         page = browser.new_page()
         response = page.goto(url, wait_until="domcontentloaded", timeout=15000)
-        if not is_directory_address(page.url):
-            raise DirectoryError("The website redirected outside the Virgin Atlantic Holidays destination directory.")
-        if response is None or not response.ok:
+        if (response is None or not response.ok) and is_directory_address(page.url):
             raise DirectoryError("The browser could not load the destination page.")
-        deadline = monotonic() + 12
+        deadline = monotonic() + (35 if visible else 12)
         found = {}
         complete = False
-        for _ in range(7):
-            if monotonic() >= deadline or not is_directory_address(page.url):
-                break
-            result = parse_directory(page.content(), page.url)
+        while monotonic() < deadline:
+            current_url = page.url
+            if not is_directory_address(current_url):
+                if not visible or urlsplit(current_url).hostname not in ALLOWED_HOSTS:
+                    raise redirect_error(current_url)
+                page.wait_for_timeout(700)
+                continue
+            try:
+                html = page.content()
+            except BrowserError:
+                if page.is_closed():
+                    raise
+                page.wait_for_timeout(350)
+                continue
+            if page.url != current_url:
+                continue
+            result = parse_directory(html, current_url)
             found.update({name_key(name): name for name in result.names})
             if result.complete and len(found) == len(result.names):
                 complete = True
@@ -215,17 +257,38 @@ def scan_browser(url):
                 page.evaluate("window.scrollBy(0, Math.max(600, window.innerHeight))")
             # Allow client-rendered hotel cards and lazy-loaded results to appear.
             page.wait_for_timeout(700)
+            if found and visible and deadline - monotonic() > 12:
+                deadline = monotonic() + 12
+        if not is_directory_address(page.url):
+            raise redirect_error(page.url)
         return DirectoryCheck(url, tuple(found.values()), complete)
 
 
+def scan_in_browser_window(url):
+    try:
+        rendered = scan_browser(url, visible=True)
+    except (BrowserError, OSError):
+        raise DirectoryError("The browser window closed or could not load the destination. Try the scan again and complete any region prompt.") from None
+    if not rendered.names and not rendered.complete:
+        raise DirectoryError("The browser opened the destination but did not find hotel listings. This destination remains unchecked.")
+    return rendered
+
+
 def scan_directory(url):
-    html, resolved = fetch_html(url)
+    if not is_directory_address(url):
+        raise DirectoryError("Use an official Virgin Atlantic Holidays destination page URL.")
+    try:
+        html, resolved = fetch_html(url)
+    except DirectoryRedirectError:
+        return scan_in_browser_window(url)
     initial = parse_directory(html, resolved)
     if initial.complete and initial.names:
         return DirectoryCheck(url, initial.names, True)
 
     try:
         rendered = scan_browser(resolved)
+    except DirectoryRedirectError:
+        return scan_in_browser_window(url)
     except DirectoryError:
         if not initial.names:
             raise
