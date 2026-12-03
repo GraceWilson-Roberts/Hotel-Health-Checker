@@ -1,6 +1,6 @@
 # Hotel Health Checker
 
-Compare the sold-hotels workbook with a Virgin Atlantic Holidays destination page. Use the SharePoint supplier list to map destinations and check supplier status for hotels missing online.
+Review which hotels in the sales workbook are overdue, match supplier status from Salus by H code, and explore destination results on a world map.
 
 ## Run locally
 
@@ -24,10 +24,11 @@ python3 -m venv .venv
 
 ## Check a destination
 
-1. Select **SharePoint**, enter the sales workbook and supplier view URLs and Entra app details under **Source settings**, then choose **Connect and load SharePoint**. Sign in with the work account that has permission to read both sources. Check the column mappings and choose a destination. The checker uses the supplier list's destination when the hotel maps to one unique destination. For other hotels it uses the workbook's destination column, if present.
-2. The dashboard builds the hotel directory URL from your destination using `https://www.virginatlantic.com/holidays/destinations/<destination>-hotels`. Edit the URL slug if the site uses a different one. Open the page, load all hotels, paste the names one per line, and confirm you checked the full list.
-3. Confirm which supplier status values mean on sale. The checker reads the list behind the supplied SharePoint view and applies the destination and status filters you choose in the dashboard.
-4. Filter results by website matches, supplier matches or rows needing review. The CSV download contains the full report for the chosen destination.
+1. Start with the sales workbook. In **Upload files**, upload an Excel or CSV file. In **SharePoint**, enter the workbook URL and approved Entra app details under **Source settings**, then choose **Connect and load SharePoint**. The sales overview is available before loading Salus. Adjust **Overdue after (days)** to change the 90-day threshold.
+2. Load the Salus list from SharePoint using the same connection, or upload a Salus export. Map the **H code** column in both sources. The checker matches codes with case and surrounding spaces ignored and keeps leading zeros in text codes. Use text cells for codes with leading zeros in Excel. If there are multiple sales rows for a code, the checker uses the latest last-sold date. Sales rows without a code remain visible for review.
+3. Confirm which Salus values mean on sale and off sale. A hotel is on sale if any matched supplier is explicitly on sale. It is off sale only when all matched rows are explicitly off sale. A unique Salus destination takes precedence over the workbook destination. The checker reads the list behind the supplied SharePoint view.
+4. Click a marker on the map or use the destination list. Red markers have at least one overdue hotel and marker size reflects hotel count. Unrecognised destination names and unassigned hotels are still available in the list.
+5. Open the Virgin Atlantic Holidays directory for a destination, load all results, and save the hotel names shown. Edit the URL slug if needed. The website result is based on the saved list, matched by hotel name within the destination. It does not establish bookability. When no website check has been saved, the report shows **Not checked**. Filter the table and download all hotels or the selected destination as CSV.
 
 **Upload files** remains available for a workbook and supplier export. With either mode, the public website check uses hotel names pasted from the destination page.
 
@@ -39,4 +40,4 @@ To prefill these values, create an ignored `sources.local.toml` file beside `app
 
 ## Try the sample files
 
-Choose **Sample data** in the dashboard for a Barbados example. It shows one website match, one on-sale supplier match, and one hotel without an on-sale match in the export. The fictional input files are also in `samples/`.
+Choose **Sample data** to explore a fictional set of hotels across five destinations. The map works locally using the World Atlas 2.0.2 country outlines, derived from Natural Earth and bundled with its licence in `assets/`.

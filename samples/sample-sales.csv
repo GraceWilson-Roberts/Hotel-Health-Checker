@@ -1,4 +1,10 @@
-Hotel,Destination,Last sold date
-Coral Bay Hotel,Barbados,2026-11-21
-Palm House,Barbados,2026-09-05
-Harbour View,Barbados,2026-07-12
+H code,Hotel,Destination,Last sold date
+H001,Coral Bay Hotel,Barbados,2026-11-21
+H002,Palm House,Barbados,2026-09-05
+H003,Harbour View,Barbados,2026-07-12
+H004,Oceanline Resort,USA,2026-10-29
+H005,Juniper Suites,USA,2026-06-03
+H006,Lagoon House,Maldives,2026-08-17
+H007,Reef Terrace,Maldives,
+H008,Sun Court,Dubai,2026-07-10
+H009,Rosewater Inn,Jamaica,2026-11-06

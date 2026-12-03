@@ -1,3 +1,10 @@
-Hotel,Destination,Supplier,Status
-Palm House,Barbados,Example Supplier,On sale
-Harbour View,Barbados,Example Supplier,Off sale
+H code,Hotel,Destination,Supplier,Status
+H001,Coral Bay,Barbados,Example Supplier,On sale
+H002,The Palm House,Barbados,Example Supplier,On sale
+H003,Harbour View,Barbados,Example Supplier,Off sale
+H004,Oceanline Resort,USA,Example Supplier,On sale
+H005,Juniper Suites,USA,Example Supplier,Off sale
+H006,Lagoon House,Maldives,Example Supplier,On sale
+H006,Lagoon House,Maldives,Example Supplier Two,Off sale
+H008,Sun Court,Dubai,Example Supplier,Off sale
+H009,Rosewater Inn,Jamaica,Example Supplier,On sale
