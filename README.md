@@ -46,7 +46,7 @@ To prefill these values, create an ignored `sources.local.toml` file beside `app
 
 ## Header branding
 
-The main header uses a photo saved with an earlier version of the app. To use a different image, place it at `assets/banners/header.jpg` or use `header.png` or `header.webp` in the same folder. To display an approved Virgin Atlantic Holidays logo, place the logo at `assets/virgin-atlantic-holidays-logo.png`.
+The main header reuses photos saved on this computer. If a photo is missing, select **Add header photo** below the banner. You can also supply a bundled photo as `assets/banners/header.jpg`, `header.png` or `header.webp`. To display an approved Virgin Atlantic Holidays logo, place the logo at `assets/virgin-atlantic-holidays-logo.png`.
 
 ## Try the sample files
 

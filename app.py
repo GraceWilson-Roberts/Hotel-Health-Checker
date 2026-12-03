@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import pandas as pd
 import streamlit as st
 
-from banner_photos import banner_html, brand_html, header_photo
+from banner_photos import banner_html, brand_html, header_photo, save_header_photo
 from checker import (
     CHECK_DATE, MISSING_DATE, ON_SALE, OVERDUE, RECENT, UNASSIGNED,
     add_salus, add_website, name_key, sales_portfolio,
@@ -96,6 +96,18 @@ def sharepoint_dialog(sources):
                 "tenant_id": tenant, "client_id": client,
             }
             st.session_state["connect_sharepoint_now"] = True
+            st.rerun()
+
+
+@st.dialog("Add header photo")
+def header_photo_dialog():
+    upload = st.file_uploader("Header photo", type=["jpg", "jpeg", "png", "webp"], help="Up to 5 MB.")
+    if st.button("Save header photo", type="primary", disabled=upload is None):
+        try:
+            save_header_photo(upload.getvalue())
+        except (OSError, ValueError) as error:
+            st.error(str(error))
+        else:
             st.rerun()
 
 
@@ -310,14 +322,17 @@ except (OSError, tomllib.TOMLDecodeError):
     sources = {}
 
 st.html(brand_html(ROOT / "assets"))
+hero_photo = header_photo(ROOT / "assets" / "banners")
 st.html(banner_html(
-    "Hotel Health Checker", surface="holiday-hero", heading="h1", photo=header_photo(ROOT / "assets" / "banners"),
+    "Hotel Health Checker", surface="holiday-hero", heading="h1", photo=hero_photo,
     detail="Find hotels overdue for a sale and review their Salus status and website listing by destination.",
 ))
 
 toolbar, connection = st.columns([3, 2], vertical_alignment="center")
 with toolbar:
     mode = st.segmented_control("Data source mode", ["SharePoint", "Upload files", "Sample data"], default="SharePoint", label_visibility="collapsed")
+    if hero_photo is None and st.button("Add header photo", type="tertiary"):
+        header_photo_dialog()
 direct = mode in ("SharePoint", None)
 demo = mode == "Sample data"
 sources = st.session_state.get("sharepoint_sources", sources)
