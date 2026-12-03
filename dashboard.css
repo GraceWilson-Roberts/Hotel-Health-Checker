@@ -13,7 +13,8 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
 .holiday-brand strong { color: #301225; }
 .holiday-logo {
   display: block; width: auto; height: auto;
-  max-width: min(15.5rem, 66vw); max-height: 3.25rem; object-fit: contain;
+  max-width: min(15.5rem, 66vw); max-height: 4.25rem;
+  object-fit: contain; mix-blend-mode: multiply;
 }
 .holiday-brand > span:last-child {
   color: #65505e; font-size: .69rem; letter-spacing: .14em; text-align: right;
