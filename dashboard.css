@@ -33,14 +33,14 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
 }
 .holiday-hero h1 { color: #fff; font-size: clamp(2.2rem, 5vw, 4.1rem); line-height: 1.03; margin: 0; padding: 0; letter-spacing: -.05em; }
 .holiday-hero div { margin-top: .85rem; color: #ffeff4; font-size: clamp(.95rem, 1.9vw, 1.14rem); }
-.st-key-sales_panel, .st-key-supplier_panel, .st-key-map_panel, .st-key-destination_panel {
+.st-key-sales_panel, .st-key-supplier_panel, .st-key-map_panel, [class*="st-key-hotel_card_"] {
   background-color: #fff; border: 1px solid #e9dce4 !important;
   border-radius: 1rem !important;
 }
 @media (min-width: 769px) {
   .st-key-sales_panel, .st-key-supplier_panel { min-height: 120px; }
 }
-.st-key-sales_panel h3, .st-key-supplier_panel h3, .st-key-map_panel h3, .st-key-destination_panel h3 {
+.st-key-sales_panel h3, .st-key-supplier_panel h3, .st-key-map_panel h3 {
   color: #46132f; letter-spacing: -.035em; font-size: 1.45rem;
 }
 [data-testid="stMetric"] {
@@ -48,6 +48,30 @@ header[data-testid="stHeader"] { background: #f8f5f7d9; }
 }
 [data-testid="stMetricValue"] { color: #8d0035; font-weight: 700; }
 [data-testid="stFileUploaderDropzone"] { border-radius: .75rem; }
+.hotel-photo, .hotel-photo-empty {
+  display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover;
+  border-radius: .7rem; background-color: #f0e9ee;
+}
+.hotel-photo-empty {
+  display: grid; place-items: center; color: #674357;
+  background: linear-gradient(135deg, #f8f0f4, #ede0ec);
+  font-size: .84rem;
+}
+.st-key-hotel_cards h3 { font-size: 1.2rem; line-height: 1.3; color: #39112e; }
+.hotel-statuses { display: grid; gap: .4rem; }
+.hotel-status {
+  display: flex; align-items: baseline; justify-content: space-between; gap: .6rem;
+  font-size: .84rem; color: #4c3445;
+}
+.hotel-status span:nth-child(2) {
+  padding: .2rem .55rem; border-radius: .45rem; text-align: right; font-weight: 600;
+}
+.status-green { color: #1c5940; background: #e1f2e8; }
+.status-red { color: #8d0640; background: #f8e3eb; }
+.status-amber { color: #74430e; background: #faecd2; }
+.status-muted { color: #574450; background: #f0e9ee; }
+.hotel-website-name { font-size: .92rem; font-weight: 650; color: #39112e; }
+.hotel-website-name span { display: block; color: #6f5367; font-weight: 500; font-size: .78rem; }
 @media (max-width: 600px) {
   .block-container { padding-inline: 1rem; }
   .holiday-hero::after { opacity: .45; }

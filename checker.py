@@ -181,9 +181,11 @@ def similar_listings(key, listings):
     return sorted(candidates, key=lambda match: (-match[0], match[1].casefold()))[:3]
 
 
-def add_website(report, evidence):
+def add_website(report, evidence, confirmations=None):
+    confirmations = confirmations or {}
     names = defaultdict(lambda: defaultdict(set))
     links = {destination: dict(check.hotel_links) for destination, check in evidence.items()}
+    images = {destination: dict(check.hotel_images) for destination, check in evidence.items()}
     duplicates = Counter(
         (destination, name_key(hotel))
         for destination, hotel in report[["Destination", "Hotel"]].itertuples(index=False, name=None)
@@ -199,14 +201,32 @@ def add_website(report, evidence):
     alternatives = []
     directory_pages = []
     hotel_pages = []
-    for destination, hotel in report[["Destination", "Hotel"]].itertuples(index=False, name=None):
+    hotel_images = []
+    confirmed_names = []
+    for destination, hotel, h_code in report[["Destination", "Hotel", "H code"]].itertuples(index=False, name=None):
         key = name_key(hotel)
         listings = names[destination]
         exact = listings.get(key, set())
         match = " | ".join(sorted(exact))
         score = None
         other_matches = ""
-        if destination not in evidence:
+        confirmed = confirmations.get((name_key(destination), code_key(h_code)), "")
+        if confirmed:
+            match = confirmed
+            confirmed_listings = listings.get(name_key(confirmed), set())
+            if destination not in evidence:
+                status = "Confirmed name · scan needed"
+            elif len(confirmed_listings) > 1:
+                status = "Review duplicate name"
+            elif confirmed_listings:
+                status = ONLINE
+                match = next(iter(confirmed_listings))
+                score = 100 if key == name_key(match) else name_similarity(key, name_key(match)) or None
+            elif not evidence[destination].complete:
+                status = "Confirmed name · partial scan"
+            else:
+                status = "Confirmed name · not found"
+        elif destination not in evidence:
             status = WEB_UNCHECKED
         elif not key:
             status = "Missing hotel name"
@@ -227,13 +247,18 @@ def add_website(report, evidence):
         matches.append(match)
         scores.append(score)
         alternatives.append(other_matches)
+        confirmed_names.append(confirmed)
         directory_pages.append(evidence[destination].url if destination in evidence else None)
-        hotel_pages.append(links[destination].get(name_key(match)) if score is not None else None)
+        matched_key = name_key(match) if status in {ONLINE, POSSIBLE_MATCH} else ""
+        hotel_pages.append(links.get(destination, {}).get(matched_key))
+        hotel_images.append(images.get(destination, {}).get(matched_key))
     return report.assign(**{
         "Website listing": checks,
         "Website match": matches,
         "Name similarity %": pd.array(scores, dtype="Int64"),
         "Other possible listings": alternatives,
+        "Confirmed website name": confirmed_names,
         "Hotel page": hotel_pages,
         "Directory page": directory_pages,
+        "Hotel image": hotel_images,
     })

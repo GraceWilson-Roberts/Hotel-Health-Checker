@@ -47,7 +47,7 @@ def destination_summary(report):
     return totals.sort_values(["Overdue", "Hotels", "Destination"], ascending=[False, False, True])
 
 
-def world_chart(totals):
+def world_chart(totals, *, height=370):
     world = json.loads((Path(__file__).resolve().parent / "assets" / "world-countries.topojson").read_text(encoding="utf-8"))
     terrain = alt.Chart(
         alt.InlineData(values=world, format=alt.TopoDataFormat(type="topojson", feature="countries"))
@@ -79,4 +79,4 @@ def world_chart(totals):
             tooltip=["Destination:N", "Hotels:Q", "Overdue:Q"],
         ).add_params(selection)
         chart = terrain + bubbles
-    return chart.project(type="equalEarth").properties(height=370).configure_view(stroke=None), excluded, bool(points)
+    return chart.project(type="equalEarth").properties(height=height).configure_view(stroke=None), excluded, bool(points)

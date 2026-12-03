@@ -2,6 +2,7 @@ from datetime import date
 from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile
+import sqlite3
 import tomllib
 from urllib.parse import urlsplit
 
@@ -14,6 +15,8 @@ from checker import (
 )
 from destination_map import destination_summary, world_chart
 from holiday_directory import DirectoryCheck, DirectoryError, destination_url, scan_directory
+from review_store import confirmation_database, read_confirmations
+from review_view import show_report
 from sharepoint_sources import SharePointError, SharePointReader, list_source, workbook_source
 
 ROOT = Path(__file__).resolve().parent
@@ -96,13 +99,6 @@ def private_link(label, url):
         st.link_button(label, url, width="stretch")
     elif url:
         st.caption("Enter the HTTPS SharePoint address in Source settings.")
-
-
-def spreadsheet_safe(value):
-    text = "" if pd.isna(value) else str(value)
-    if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")):
-        return "'" + text
-    return text
 
 
 def load_table(section, url, direct, live_data):
@@ -202,35 +198,33 @@ def salus_input(demo, supplier_url, direct, live_rows):
     ), on_sale, off_sale
 
 
-def destination_picker(report):
+def open_map_destination():
+    selection = st.session_state["world_sales_map"].selection.get("destination_map", [])
+    if selection and (destination := selection[0].get("Destination")):
+        st.session_state["destination_tabs"] = destination
+        st.session_state["expand_world_map"] = True
+
+
+def destination_tabs(report):
     totals = destination_summary(report)
-    chart, unmapped, has_points = world_chart(totals)
-    map_column, list_column = st.columns([2.25, 1], gap="large")
-    with map_column:
-        with st.container(border=True, key="map_panel"):
-            st.subheader("World map")
-            if has_points:
-                selection = st.altair_chart(
-                    chart, width="stretch", on_select="rerun", selection_mode="destination_map", key="world_sales_map",
-                ).selection.get("destination_map", [])
-                picked = selection[0].get("Destination") if selection else None
-                if picked in set(totals["Destination"]) and picked != st.session_state.get("last_map_destination"):
-                    st.session_state["selected_destination"] = picked
-                st.session_state["last_map_destination"] = picked
-            else:
-                st.altair_chart(chart, width="stretch")
-                st.info("Add recognised destination names to plot hotels on the map.")
-    with list_column:
-        with st.container(border=True, key="destination_panel"):
-            st.subheader("Destinations")
-            if has_points:
-                st.caption("Click a map marker or use the list to explore a destination.")
-            options = ["All destinations", *totals["Destination"]]
-            destination = st.selectbox("Show hotels for", options, key="selected_destination")
-            st.dataframe(totals, hide_index=True, width="stretch", height=245)
-            if unmapped:
-                st.caption(f"{len(unmapped)} destination labels are available in this list without a map marker.")
-    return destination
+    labels = ["All destinations", *totals["Destination"]]
+    with st.container(border=True, key="map_panel"):
+        left, right = st.columns([4, 1], vertical_alignment="center")
+        left.subheader("World map")
+        expanded = right.toggle("Expand map", key="expand_world_map")
+        chart, unmapped, has_points = world_chart(totals, height=480 if expanded else 315)
+        if has_points:
+            st.caption("Click a marker to expand the map and open that destination’s hotel review.")
+            st.altair_chart(
+                chart, width="stretch", on_select=open_map_destination,
+                selection_mode="destination_map", key="world_sales_map",
+            )
+        else:
+            st.altair_chart(chart, width="stretch")
+        if unmapped or not has_points:
+            st.caption("Destination tabs also include hotels without a map marker.")
+    tabs = st.tabs(labels, key="destination_tabs", on_change="rerun")
+    return next((label, tab) for label, tab in zip(labels, tabs) if tab.open)
 
 
 def website_evidence(destination, evidence):
@@ -269,43 +263,6 @@ def website_evidence(destination, evidence):
                 st.success(f"Read all {len(check.names):,} hotels reported by the directory.")
             else:
                 st.info(f"Read {len(check.names):,} hotel listings. The page did not confirm the full count, so unmatched hotels are unconfirmed.")
-
-
-def show_report(report, destination):
-    scope = report if destination == "All destinations" else report.loc[report["Destination"].eq(destination)]
-    scope = scope.sort_values("Days since sold", ascending=False, na_position="last", kind="stable")
-    left, right = st.columns([3, 1], vertical_alignment="center")
-    left.subheader("All sold hotels" if destination == "All destinations" else f"{destination} hotels")
-    right.download_button(
-        "Download destination CSV" if destination != "All destinations" else "Download all hotels",
-        scope.map(spreadsheet_safe).to_csv(index=False).encode("utf-8-sig"),
-        "hotel-health-results.csv", "text/csv", width="stretch",
-    )
-    filter_left, filter_middle, filter_right = st.columns(3)
-    sales_filter = filter_left.selectbox("Sales recency", ["Any recency", OVERDUE, RECENT, MISSING_DATE, CHECK_DATE])
-    status_filter = filter_middle.selectbox("Salus status", ["Any status", *sorted(set(scope["Salus status"]))])
-    website_filter = filter_right.selectbox("Website listing", ["Any listing", *sorted(set(scope["Website listing"]))])
-    view = scope
-    for column, value, any_value in (
-        ("Sales recency", sales_filter, "Any recency"),
-        ("Salus status", status_filter, "Any status"),
-        ("Website listing", website_filter, "Any listing"),
-    ):
-        if value != any_value:
-            view = view.loc[view[column].eq(value)]
-    st.caption(f"{len(view):,} of {len(scope):,} hotels shown. Review possible matches before treating them as confirmed listings.")
-    st.dataframe(view, hide_index=True, width="stretch",
-        column_order=["H code", "Hotel", "Destination", "Last sold", "Days since sold", "Sales recency",
-                      "Salus status", "Website listing", "Name similarity %", "Website match", "Hotel page", "Directory page", "Other possible listings",
-                      "On-sale suppliers", "Salus source statuses", "Data notes"],
-        column_config={
-            "Name similarity %": st.column_config.NumberColumn(
-                "Name similarity", format="%d%%", help="A name similarity score. Review suggested matches before treating them as confirmed.",
-            ),
-            "Hotel page": st.column_config.LinkColumn(display_text="Open hotel ↗"),
-            "Directory page": st.column_config.LinkColumn(display_text="Open directory ↗"),
-        },
-    )
 
 
 st.set_page_config(page_title="Hotel Health Checker | Virgin Atlantic Holidays", layout="wide")
@@ -373,12 +330,24 @@ report = add_salus(portfolio, salus, on_sale, off_sale)
 if salus is not None:
     priority = report["Sales recency"].eq(OVERDUE) & report["Salus status"].eq(ON_SALE)
     st.caption(f"Overdue and still on sale in Salus · {priority.sum():,}")
-destination = destination_picker(report)
+destination, destination_tab = destination_tabs(report)
 evidence = {
     "Barbados": DirectoryCheck(destination_url("barbados"), tuple((SAMPLES / "sample-website-hotels.txt").read_text().splitlines()), True),
     "USA": DirectoryCheck(destination_url("usa"), ("Oceanline Resort", "Outrigger Reef Waikiki Beach Resort"), True),
 } if demo else st.session_state.setdefault("website_evidence", {})
-if not demo and destination not in {"All destinations", UNASSIGNED}:
-    website_evidence(destination, evidence)
+if demo:
+    confirmations = st.session_state.setdefault("sample_confirmations", {})
+    database = None
+else:
+    database = confirmation_database()
+    try:
+        confirmations = read_confirmations(database)
+    except (OSError, sqlite3.Error):
+        st.warning("Could not load name confirmations from this computer.")
+        confirmations = {}
 
-show_report(add_website(report, evidence), destination)
+with destination_tab:
+    if not demo and destination not in {"All destinations", UNASSIGNED}:
+        website_evidence(destination, evidence)
+    check = evidence.get(destination)
+    show_report(add_website(report, evidence, confirmations), destination, check, confirmations, database)
