@@ -21,7 +21,11 @@ const sourceFields = {
 };
 const requiredFields = {sales: new Set(["hotel", "date"]), salus: new Set(["code"])};
 const sourceLabels = {sales: "Sales workbook", salus: "Salus supplier list"};
+const backgroundMarker = 'meta[name="hotel-health-checker-background"][content="enabled"]';
+const backgroundScan = location.protocol === "http:" && location.hostname === "127.0.0.1"
+  && document.querySelector(backgroundMarker) !== null;
 const htmlTemplate = document.documentElement.cloneNode(true);
+htmlTemplate.querySelector(backgroundMarker)?.remove();
 const snapshotSlot = htmlTemplate.querySelector("#embedded-data");
 snapshotSlot.textContent = "null";
 const state = {
@@ -595,7 +599,7 @@ function renderReview() {
   const total = totals(scope);
   $("recency-summary").textContent = total.overdue + " overdue · " + total.recent + " recently sold · " + total.review + " dates to review";
   const canLoadDirectory = state.destination && state.destination !== UNASSIGNED && !state.demo;
-  $("load-directory").disabled = !canLoadDirectory || loadingDestination === state.destination;
+  $("load-directory").disabled = !canLoadDirectory || loadingDestination !== null;
   $("load-directory").title = canLoadDirectory ? "" : "Select a destination from your hotel data first.";
   $("import-capture").hidden = !canLoadDirectory;
   $("result-count").textContent = filtered.length + " of " + scope.length + " hotels shown";
@@ -783,6 +787,10 @@ function captureBookmarkAddress() {
 function parseCapture(text, expected) {
   let data;
   try { data = JSON.parse(text); } catch { throw Error("This capture file could not be read."); }
+  return validateCapture(data, expected);
+}
+
+function validateCapture(data, expected) {
   if (data?.type !== "hotel-health-checker-directory" || data.version !== 1 || !Array.isArray(data.listings)) {
     throw Error("Choose a file from the Capture hotel listings bookmark.");
   }
@@ -818,33 +826,52 @@ async function saveDirectory(destination, result) {
 
 async function loadDirectory() {
   const destination = state.destination;
-  if (!destination || destination === UNASSIGNED || state.demo) return;
+  if (!destination || destination === UNASSIGNED || state.demo || loadingDestination !== null) return;
   const url = directoryUrl(destination);
   const status = $("website-load-status");
   loadingDestination = destination;
   $("load-directory").disabled = true;
-  window.open(url, "_blank", "noopener,noreferrer");
-  status.textContent = "Opening " + destination + " on Virgin Atlantic Holidays…";
+  if (!backgroundScan) window.open(url, "_blank", "noopener,noreferrer");
+  status.textContent = backgroundScan ? "Reading " + destination + " in the background…"
+    : "Opening " + destination + " on Virgin Atlantic Holidays…";
   try {
-    const response = await fetch(url, {credentials:"omit", signal:AbortSignal.timeout(8000)});
-    if (!response.ok) throw Error("Could not read the directory.");
-    const source = directoryAddress(response.url);
-    if (directoryIdentity(source) !== directoryIdentity(directoryAddress(url))) throw Error("The website opened another destination.");
-    const html = await response.text();
-    if (html.length > 15 * 1024 * 1024) throw Error("The directory page is too large to read directly.");
-    const result = parseDirectory(html, source.href);
+    const expected = directoryAddress(url);
+    let result;
+    if (backgroundScan) {
+      const response = await fetch("/api/directory", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({url}),
+        signal:AbortSignal.timeout(90000),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw Error(payload.error || "The directory could not be read.");
+      result = validateCapture(payload, expected);
+    } else {
+      const response = await fetch(url, {credentials:"omit", signal:AbortSignal.timeout(8000)});
+      if (!response.ok) throw Error("Could not read the directory.");
+      const source = directoryAddress(response.url);
+      if (directoryIdentity(source) !== directoryIdentity(expected)) throw Error("The website opened another destination.");
+      const html = await response.text();
+      if (html.length > 15 * 1024 * 1024) throw Error("The directory page is too large to read directly.");
+      result = parseDirectory(html, source.href);
+    }
     const message = await saveDirectory(destination, result);
     if (state.destination === destination && !state.demo) {
       status.textContent = message;
-      if (!result.complete) openCaptureDialog(url, "The first import may be partial. Capture the loaded page for a fuller list.");
+      if (!backgroundScan && !result.complete) openCaptureDialog(url, "The first import may be partial. Capture the loaded page for a fuller list.");
     }
-  } catch {
+  } catch (error) {
     if (state.destination !== destination || state.demo) return;
-    status.textContent = "Use a capture file to import the listings from the page that opened.";
-    openCaptureDialog(url, "The browser could not read the listings directly. Use the capture bookmark or import a saved page.");
+    if (backgroundScan) {
+      const detail = ["TimeoutError", "TypeError"].includes(error.name)
+        ? "Check that the launcher window is still open and try again." : error.message;
+      status.textContent = "Background scan could not finish. " + detail;
+    } else {
+      status.textContent = "Use a capture file to import the listings from the page that opened.";
+      openCaptureDialog(url, "The browser could not read the listings directly. Use the capture bookmark or import a saved page.");
+    }
   } finally {
-    if (loadingDestination === destination) loadingDestination = null;
-    if (state.destination === destination && !state.demo) $("load-directory").disabled = false;
+    loadingDestination = null;
+    $("load-directory").disabled = !state.destination || state.destination === UNASSIGNED || state.demo;
   }
 }
 
@@ -910,18 +937,42 @@ async function saveHtml() {
   }
 }
 
-function loadSnapshot(snapshot) {
-  if (snapshot.version !== 1 || !Array.isArray(snapshot.sales?.rows)
+function snapshotData(snapshot) {
+  if (snapshot?.version !== 1 || !Array.isArray(snapshot.sales?.rows)
     || (snapshot.salus != null && !Array.isArray(snapshot.salus.rows))) {
     throw Error("This saved data could not be opened.");
   }
-  state.saved = {
-    sales: snapshot.sales, salus: snapshot.salus,
-    hero: decodeImage(snapshot.hero), logo: decodeImage(snapshot.logo),
+  const workbook = (slot, value) => value && {
+    name: String(value.name ?? ""),
+    rows: value.rows.map(row => Object.fromEntries(Object.keys(sourceFields[slot]).map(field => [field, String(row?.[field] ?? "")]))),
+    onSale: Array.isArray(value.onSale) ? value.onSale.filter(item => typeof item === "string") : undefined,
+    offSale: Array.isArray(value.offSale) ? value.offSale.filter(item => typeof item === "string") : undefined,
   };
-  state.evidence = snapshot.evidence ?? {};
-  state.confirmations = snapshot.confirmations ?? {};
-  $("threshold").value = snapshot.threshold ?? "90";
+  const evidence = Object.fromEntries(Object.entries(snapshot.evidence ?? {}).filter(([, check]) => Array.isArray(check?.listings))
+    .map(([destination, check]) => [nameKey(destination), {
+      complete: check.complete === true,
+      listings: check.listings.filter(item => typeof item?.name === "string" && nameKey(item.name)).map(item => ({
+        name: item.name, link: propertyLink(item.link, OFFICIAL), photo: photoLink(item.photo, OFFICIAL),
+      })),
+    }]));
+  return {
+    sales: workbook("sales", snapshot.sales), salus: workbook("salus", snapshot.salus) ?? null,
+    hero: decodeImage(snapshot.hero), logo: decodeImage(snapshot.logo),
+    evidence,
+    confirmations: Object.fromEntries(Object.entries(snapshot.confirmations ?? {}).filter(([, name]) => typeof name === "string")),
+    threshold: Math.max(1, Math.min(3650, Number(snapshot.threshold) || 90)),
+  };
+}
+
+function applySnapshot({sales, salus, hero, logo, evidence, confirmations, threshold}) {
+  state.saved = {sales, salus, hero, logo};
+  state.evidence = evidence;
+  state.confirmations = confirmations;
+  $("threshold").value = threshold;
+}
+
+function loadSnapshot(snapshot) {
+  applySnapshot(snapshotData(snapshot));
   snapshotMode = true;
   $("source-storage-help").textContent = "Upload a replacement and choose Save HTML with data to keep the changes in a new copy.";
   storageNote("This HTML copy contains your saved data. Save a new copy after changing files or confirmations.");
@@ -944,6 +995,8 @@ function renderBranding() {
     image.src = URL.createObjectURL(state.saved.logo);
     imageUrls.push(image.src);
     logo.replaceChildren(image);
+  } else {
+    logo.replaceChildren(...htmlTemplate.querySelector("#brand-name").cloneNode(true).childNodes);
   }
 }
 
@@ -959,6 +1012,38 @@ $("use-saved").addEventListener("click", () => {
   selectDestination(ALL);
   $("data-dialog").close();
 });
+$("restore-copy").hidden = !backgroundScan;
+$("restore-data").addEventListener("click", async () => {
+  const control = $("restore-data");
+  const status = $("restore-status");
+  control.disabled = true;
+  try {
+    const file = $("restore-file").files[0];
+    if (!file) throw Error("Choose an HTML copy saved with Save HTML with data.");
+    const template = document.createElement("template");
+    template.innerHTML = await file.text();
+    const embedded = template.content.querySelector('script#embedded-data[type="application/json"]');
+    const data = snapshotData(JSON.parse(embedded?.textContent ?? "null"));
+    if (loadingDestination !== null) throw Error("Wait for the background scan to finish before restoring a copy.");
+    if (!storage) throw Error("This browser could not open saved storage for the dashboard.");
+    await requestStorage("readwrite", store => {
+      let request;
+      for (const [key, value] of Object.entries(data)) request = store.put(value, key);
+      return request;
+    });
+    applySnapshot(data);
+    state.demo = false;
+    renderBranding();
+    selectDestination(ALL);
+    renderSources();
+    $("restore-file").value = "";
+    status.textContent = "Data restored and saved in this browser.";
+  } catch (error) {
+    status.textContent = error instanceof SyntaxError ? "This saved data could not be read." : error.message;
+  } finally {
+    control.disabled = false;
+  }
+});
 $("import-capture").addEventListener("click", () => {
   if (state.demo || !state.destination || state.destination === UNASSIGNED) return;
   $("data-dialog").close();
@@ -966,7 +1051,10 @@ $("import-capture").addEventListener("click", () => {
 });
 $("branding").addEventListener("click", () => $("brand-dialog").showModal());
 $("reset-map").addEventListener("click", () => {state.focus = ALL; render();});
-$("threshold").addEventListener("change", render);
+$("threshold").addEventListener("change", () => {
+  if (storage && !state.demo) void remember("threshold", $("threshold").value);
+  render();
+});
 for (const id of ["sales-filter", "salus-filter", "layout"]) $(id).addEventListener("change", () => {
   state.limit = $("layout").value === "table" ? 100 : 12;
   renderReview();
@@ -1049,11 +1137,12 @@ async function start() {
       loadSnapshot(snapshot);
     } else {
       storage = await database();
-      const keys = ["sales", "salus", "hero", "logo", "evidence", "confirmations"];
+      const keys = ["sales", "salus", "hero", "logo", "evidence", "confirmations", "threshold"];
       const values = await Promise.all(keys.map(key => requestStorage("readonly", store => store.get(key))));
       keys.forEach((key, index) => {
         if (values[index] == null) return;
-        if (key === "evidence" || key === "confirmations") state[key] = values[index];
+        if (key === "threshold") $("threshold").value = values[index];
+        else if (key === "evidence" || key === "confirmations") state[key] = values[index];
         else state.saved[key] = values[index];
       });
     }

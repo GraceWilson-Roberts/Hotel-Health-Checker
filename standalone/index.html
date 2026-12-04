@@ -140,6 +140,15 @@ dialog::backdrop {background:#2c102d70}
   <p id="source-storage-help" class="muted">Files saved here stay in this browser. Upload a replacement to update a source.</p>
   <div class="section-actions"><button id="sample" type="button">Sample data</button><button id="use-saved" type="button">Use saved files</button><button id="import-capture" type="button" hidden>Import VAH listings</button></div>
   <div id="uploads" class="uploads"></div>
+  <details id="restore-copy" hidden>
+    <summary>Restore a saved HTML copy</summary>
+    <div class="uploads">
+      <p class="muted">Restore a copy from Save HTML with data. This replaces the files and results saved in this browser.</p>
+      <label>Saved HTML copy<input type="file" id="restore-file" accept=".html,.htm,text/html"></label>
+      <button id="restore-data" type="button">Restore data</button>
+      <p id="restore-status" class="message" role="status"></p>
+    </div>
+  </details>
 </dialog>
 <dialog id="brand-dialog">
   <div class="dialog-head"><h2>Edit branding</h2><button data-close type="button">Done</button></div>

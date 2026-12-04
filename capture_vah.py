@@ -21,28 +21,32 @@ def capture_url(selection):
     return destination_url(slug)
 
 
-def save_capture(check, output_directory):
+def capture_payload(check):
     if not check.names:
         raise DirectoryError("No hotel listings were found to save.")
     parts = urlsplit(destination_url(check.url))
     public_url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
-    city = unquote(parts.path.rstrip("/").rsplit("/", 1)[-1]).lower()
-    stem = name_key(city.removesuffix(".html").removesuffix("-hotels")).replace(" ", "-")
-    stem = stem[:70] or "destination"
-
     links = dict(check.hotel_links)
     images = dict(check.hotel_images)
     records = [
         {"name": name, "link": links.get(name_key(name), ""), "photo": images.get(name_key(name), "")}
         for name in check.names
     ]
-    data = json.dumps({
+    return {
         "type": "hotel-health-checker-directory",
         "version": 1,
         "source": public_url,
         "complete": check.complete,
         "listings": records,
-    }, ensure_ascii=False)
+    }
+
+
+def save_capture(check, output_directory):
+    capture = capture_payload(check)
+    city = unquote(urlsplit(capture["source"]).path.rstrip("/").rsplit("/", 1)[-1]).lower()
+    stem = name_key(city.removesuffix(".html").removesuffix("-hotels")).replace(" ", "-")
+    stem = stem[:70] or "destination"
+    data = json.dumps(capture, ensure_ascii=False)
     output_directory.mkdir(parents=True, exist_ok=True)
     for number in count():
         suffix = f"-{number + 1}" if number else ""

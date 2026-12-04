@@ -4,6 +4,14 @@ Review which hotels in the sales workbook are overdue, match supplier status fro
 
 ## Standalone HTML edition
 
+### Background scans on Windows
+
+Download the full repository ZIP and extract it. Double-click **Open Hotel Health Checker.cmd**. The launcher opens the HTML dashboard in your browser using the existing Python 3.12 environment, or sets it up on first use. Keep the launcher window open while you use the dashboard.
+
+Select a destination and click **Load VAH hotel listings**. The dashboard scans the official page in the background and adds the results automatically. If you already have a copy from **Save HTML with data**, use **Refresh data → Restore a saved HTML copy** once to bring your files and results into the browser used by the launcher.
+
+### Open the HTML directly
+
 Download [hotel-health-checker.html](hotel-health-checker.html) using **Download raw file** on GitHub, then open it in Edge or Chrome. The file includes its own map and Excel reader and opens without Python. Use **Refresh data** for XLSX or CSV uploads and sample data.
 
 Select a destination and click **Load VAH hotel listings**. The official directory opens in a new tab, and the dashboard imports the listings when the browser permits the request. If it cannot read the page directly, the import dialog offers a **Capture hotel listings** bookmark. Add the bookmark once, select it while viewing the official destination page, and import the JSON file it saves. The dialog also accepts an HTML page saved from the browser.

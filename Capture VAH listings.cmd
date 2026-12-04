@@ -15,7 +15,11 @@ if errorlevel 1 (
     if errorlevel 1 goto setup_error
 )
 
-"%PYTHON%" "%~dp0capture_vah.py" %*
+if /I "%~1"=="--dashboard" (
+    "%PYTHON%" "%~dp0local_dashboard.py"
+) else (
+    "%PYTHON%" "%~dp0capture_vah.py" %*
+)
 set "RESULT=%ERRORLEVEL%"
 echo.
 pause
