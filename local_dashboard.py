@@ -10,7 +10,7 @@ from urllib.request import urlopen
 import webbrowser
 
 from capture_vah import capture_payload
-from holiday_directory import DirectoryError, is_directory_address, scan_directory
+from holiday_directory import DirectoryError, DirectoryUnavailableError, is_directory_address, scan_directory
 
 
 HOST = "127.0.0.1"
@@ -83,6 +83,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         try:
             result = capture_payload(scan_directory(url, allow_browser_window=False))
+        except DirectoryUnavailableError as error:
+            self.json_reply(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(error)})
         except (DirectoryError, OSError) as error:
             self.json_reply(HTTPStatus.BAD_GATEWAY, {"error": str(error)})
         else:

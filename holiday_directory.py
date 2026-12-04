@@ -33,6 +33,10 @@ class DirectoryRedirectError(DirectoryError):
     pass
 
 
+class DirectoryUnavailableError(DirectoryError):
+    pass
+
+
 @dataclass(frozen=True)
 class DirectoryCheck:
     url: str
@@ -77,6 +81,9 @@ def is_directory_address(url):
 def redirect_error(url):
     try:
         parts = urlsplit(url)
+        if (parts.scheme == "https" and parts.hostname in ALLOWED_HOSTS
+                and re.fullmatch(r"/(?:[a-z]{2}/[a-z]{2}/)?error/system-unavailable\d*\.html/?", parts.path, re.I)):
+            return DirectoryUnavailableError("Virgin Atlantic Holidays returned its system unavailable page. Try the scan again later.")
         target = (parts.hostname or "") + parts.path
     except ValueError:
         target = ""
@@ -270,6 +277,8 @@ def fetch_html(url, *, hotel_page=False):
                     if response.is_redirect:
                         url = urljoin(url, response.headers["Location"])
                         continue
+                    if response.status_code in {502, 503, 504}:
+                        raise DirectoryUnavailableError(f"Virgin Atlantic Holidays is temporarily unavailable (HTTP {response.status_code}). Try the scan again later.")
                     if response.status_code != 200:
                         raise DirectoryError(f"The destination page could not be read (HTTP {response.status_code}).")
                     pieces = bytearray()
@@ -330,6 +339,8 @@ def scan_browser(url, *, visible=False):
     with sync_playwright() as playwright, launch_browser(playwright, visible=visible) as browser:
         page = browser.new_page()
         response = page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        if response and response.status in {502, 503, 504} and is_directory_address(page.url):
+            raise DirectoryUnavailableError(f"Virgin Atlantic Holidays is temporarily unavailable (HTTP {response.status}). Try the scan again later.")
         if (response is None or not response.ok) and is_directory_address(page.url):
             raise DirectoryError("The browser could not load the destination page.")
         deadline = monotonic() + (35 if visible else 12)
@@ -341,8 +352,11 @@ def scan_browser(url, *, visible=False):
         while monotonic() < deadline:
             current_url = page.url
             if not is_directory_address(current_url):
+                error = redirect_error(current_url)
+                if isinstance(error, DirectoryUnavailableError):
+                    raise error
                 if not visible or urlsplit(current_url).hostname not in ALLOWED_HOSTS:
-                    raise redirect_error(current_url)
+                    raise error
                 page.wait_for_timeout(700)
                 continue
             try:
@@ -399,6 +413,17 @@ def scan_directory(url, *, allow_browser_window=True):
         raise DirectoryError("Use an official Virgin Atlantic Holidays destination page URL.")
     try:
         html, resolved = fetch_html(url)
+    except DirectoryUnavailableError as error:
+        # Retry the original directory once in a normal, headless browser session.
+        try:
+            rendered = scan_browser(url)
+        except DirectoryUnavailableError:
+            raise
+        except (DirectoryError, BrowserError, OSError):
+            raise error from None
+        if not rendered.names and not rendered.complete:
+            raise error
+        return rendered
     except DirectoryRedirectError:
         if not allow_browser_window:
             raise
@@ -409,6 +434,8 @@ def scan_directory(url, *, allow_browser_window=True):
 
     try:
         rendered = scan_browser(resolved)
+    except DirectoryUnavailableError:
+        raise
     except DirectoryRedirectError:
         if not allow_browser_window:
             raise
