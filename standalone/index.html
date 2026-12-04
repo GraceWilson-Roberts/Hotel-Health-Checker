@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hotel Health Checker | Virgin Atlantic Holidays</title>
+<style>
+:root {
+  color-scheme:light; --red:#c60036; --dark:#291324; --muted:#6c5365; --canvas:#f8f5f7;
+  --edge:#eadde6; --panel:#fff; --pale:#f0e8ef;
+  font:16px "Century Gothic",Arial,sans-serif; color:var(--dark); background:var(--canvas);
+}
+*,*::before,*::after {box-sizing:border-box}
+body {margin:0}
+button,input,select {font:inherit}
+button,a,input,select {touch-action:manipulation}
+button {border:1px solid var(--edge); border-radius:.55rem; padding:.55rem .88rem; color:var(--dark); background:white; cursor:pointer}
+button:hover {border-color:#ba6481}
+button:disabled {opacity:.5;cursor:default}
+:focus-visible {outline:3px solid #8e145a;outline-offset:2px}
+a {color:#9d0031;font-weight:700}
+main {width:min(1200px,calc(100% - 2.5rem));margin:auto;padding:1.5rem 0 4rem}
+.brand {display:flex;justify-content:space-between;align-items:center;gap:1rem;color:#a90032;font-size:1.08rem;font-weight:700;margin-bottom:1rem}
+.brand small {font-size:.7rem;letter-spacing:.12em;color:var(--muted)}
+.brand img {max-width:15rem;max-height:4.1rem;object-fit:contain}
+.hero {min-height:230px;display:flex;align-items:center;position:relative;overflow:hidden;isolation:isolate;border-radius:1.2rem;color:white;padding:clamp(1.5rem,5.4vw,4.2rem);background:linear-gradient(110deg,#35132d 0%,#851040 55%,#d5003c 100%);box-shadow:0 14px 35px #80003520}
+.hero:has(img) {min-height:clamp(230px,26vw,320px)}
+.hero img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 62%;z-index:-2}
+.hero:has(img)::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#301126f5,#5a143bc4 43%,#45203522);z-index:-1}
+h1,h2,h3,h4,p {margin:0}
+h1 {font-size:clamp(2.2rem,6vw,4.25rem);letter-spacing:-.055em;line-height:1.02}
+h2 {font-size:1.45rem;letter-spacing:-.035em}
+h3 {font-size:1.13rem}
+.hero p {font-size:1.05rem;color:#fff0f5;line-height:1.45;margin-top:.8rem}
+.toolbar {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:1rem 0 1.8rem}
+.primary,.section-heading {background:var(--red);color:white;border-color:var(--red)}
+.primary:hover {background:#aa0034;color:white}
+.toolbar .text-button {border-color:transparent;background:transparent;color:#9d0031}
+.source-summary {font-size:.84rem;color:var(--muted);margin-left:auto}
+.overview-head,.section-heading,.section-actions {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.8rem}
+.overview-head {margin-bottom:.8rem}
+label {display:grid;gap:.3rem;font-size:.8rem}
+input,select {max-width:100%;padding:.45rem .5rem;min-height:2.1rem;color:var(--dark);border:1px solid var(--edge);border-radius:.43rem;background:white}
+input[type=number] {width:5.5rem}
+.metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.75rem;margin-bottom:1.25rem}
+.metric {background:var(--panel);border:1px solid var(--edge);border-radius:.75rem;padding:1rem;display:grid;gap:.5rem;font-size:.83rem}
+.metric strong {font-size:1.9rem;color:#960039}
+.panel {border:1px solid var(--edge);background:var(--panel);border-radius:1rem;overflow:hidden}
+.section-heading {padding:.85rem 1rem;border-radius:.7rem;margin-bottom:.85rem;min-height:3.6rem}
+.section-heading button {color:var(--dark)}
+.map-panel {padding:1rem;margin-bottom:1.4rem}
+.map {position:relative;background:#f7f2f6;border-radius:.6rem;overflow:hidden}
+.map canvas {display:block;width:100%;height:clamp(230px,39vw,415px)}
+.map-info {font-size:.82rem;color:var(--muted);margin:.65rem 0 0}
+.marker {padding:0;position:absolute;border:2px solid white;border-radius:50%;transform:translate(-50%,-50%);background:#7a4187;box-shadow:0 0 0 1px #54283e38}
+.marker.overdue {background:var(--red)}
+.marker[aria-pressed=true] {box-shadow:0 0 0 3px #d80d46aa}
+.marker:focus-visible {z-index:1}
+.tabs {display:flex;overflow:auto;gap:.35rem;border-bottom:1px solid var(--edge);margin-bottom:.85rem}
+.tabs button {white-space:nowrap;border:0;background:none;border-radius:0;border-bottom:3px solid transparent;color:var(--muted)}
+.tabs button[aria-pressed=true] {border-bottom-color:var(--red);color:#960031;font-weight:700}
+.section-actions {margin:.8rem 0}
+.filters {display:flex;gap:.6rem;flex-wrap:wrap}
+.review-caption,.message,.muted {color:var(--muted);font-size:.85rem;line-height:1.5}
+.message {padding:.8rem 1rem;background:var(--pale);border-radius:.6rem;margin:.8rem 0}
+.message:empty,[hidden] {display:none !important}
+.cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:.8rem;margin-top:.65rem}
+.card {background:white;border:1px solid var(--edge);border-radius:.85rem;padding:1rem;display:grid;align-content:start;gap:.62rem;overflow-wrap:anywhere}
+.card img {width:100%;height:145px;object-fit:cover;border-radius:.55rem}
+.status-line {display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:.82rem}
+.tag {padding:.27rem .48rem;border-radius:.4rem;background:var(--pale);font-size:.8rem;font-weight:700;text-align:right}
+.good {background:#e2f2e8;color:#184b38}
+.alert {background:#f7e3eb;color:#8b0b39}
+.possible {background:#f9edd1;color:#744a18}
+.status-summary {margin-bottom:.8rem;color:var(--muted);font-size:.84rem}
+.table-scroll {overflow:auto;border:1px solid var(--edge);border-radius:.7rem;margin-top:.65rem;background:white}
+table {border-collapse:collapse;width:100%;font-size:.85rem;text-align:left;min-width:700px}
+thead {background:var(--pale)}
+td,th {padding:.65rem;border-bottom:1px solid var(--edge);vertical-align:top}
+dialog {width:min(660px,calc(100% - 1.5rem));max-height:92vh;overflow:auto;color:var(--dark);border:1px solid var(--edge);border-radius:.95rem;padding:1.3rem;background:var(--canvas);box-shadow:0 18px 55px #260d2850}
+dialog::backdrop {background:#2c102d70}
+.dialog-head {display:flex;justify-content:space-between;align-items:center;margin-bottom:.8rem}
+.uploads {display:grid;gap:.85rem;margin-top:.85rem}
+.file-card {padding:.8rem;display:grid;gap:.55rem}
+.file-card input[type=file] {width:100%}
+.column-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.page-action {margin:.8rem 0}
+@media(max-width:570px) {
+  main {width:calc(100% - 1.25rem);padding-top:1rem}
+  .brand {align-items:flex-end}
+  .hero p {font-size:.93rem}
+  .hero:has(img)::after {background:linear-gradient(90deg,#301126ed,#5a143baa)}
+  .source-summary {margin-left:0}
+  .metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .map-panel {padding:.65rem}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><span id="brand-name">Virgin Atlantic <strong>Holidays</strong></span><small>HOTEL OPERATIONS</small></div>
+  <header class="hero"><img id="hero-photo" alt="" hidden><div><h1>Hotel Health Checker</h1><p>Review sales recency, Salus status and website listings by destination.</p></div></header>
+  <div class="toolbar">
+    <button id="refresh" class="primary" type="button">Refresh data</button>
+    <button id="branding" class="text-button" type="button">Edit branding</button>
+    <span id="source-summary" class="source-summary"></span>
+  </div>
+  <p id="storage-note" class="message" role="status" hidden></p>
+  <p id="empty" class="message">Select Refresh data to load a sales workbook or try Sample data.</p>
+  <div id="dashboard" hidden>
+    <div class="overview-head"><h2>Sales overview</h2><label>Overdue after (days)<input id="threshold" type="number" min="1" max="3650" value="90"></label></div>
+    <div id="metrics" class="metrics"></div>
+    <section class="map-panel panel" aria-label="Destination map">
+      <div class="section-heading"><h2 id="map-heading">World map</h2><button id="reset-map" type="button" hidden>Reset world view</button></div>
+      <div id="country-map" class="map"><canvas id="map-drawing" aria-hidden="true"></canvas><div id="markers"></div></div>
+      <p class="map-info" id="map-caption"></p>
+    </section>
+    <nav class="tabs" id="destinations" aria-label="Destinations"></nav>
+    <section aria-label="Hotel review">
+      <div class="section-heading"><h2 id="review-title">All sold hotels</h2><button id="export" type="button">Download CSV</button></div>
+      <p id="recency-summary" class="status-summary"></p>
+      <div class="section-actions">
+        <div class="filters">
+          <label>Sales recency<select id="sales-filter"><option value="">Any recency</option><option>Overdue</option><option>Sold recently</option><option>Dates to review</option></select></label>
+          <label>Salus status<select id="salus-filter"><option value="">Any status</option><option>On sale</option><option>Off sale</option><option>Status unconfirmed</option></select></label>
+          <label>Display<select id="layout"><option value="cards">Hotel cards</option><option value="table">Table</option></select></label>
+        </div>
+        <button id="import-directory" type="button" hidden>Import website page</button>
+      </div>
+      <p id="result-count" class="review-caption"></p>
+      <div id="results"></div>
+      <button id="more-results" class="page-action" type="button" hidden>Show more hotels</button>
+    </section>
+  </div>
+</main>
+<dialog id="data-dialog">
+  <div class="dialog-head"><h2>Refresh data</h2><button data-close type="button">Done</button></div>
+  <p class="muted">Files saved here stay in this browser. Upload a replacement to update a source.</p>
+  <div class="section-actions"><button id="sample" type="button">Sample data</button><button id="use-saved" type="button">Use saved files</button></div>
+  <div id="uploads" class="uploads"></div>
+</dialog>
+<dialog id="brand-dialog">
+  <div class="dialog-head"><h2>Edit branding</h2><button data-close type="button">Done</button></div>
+  <div class="uploads">
+    <label>Hero image<input type="file" id="hero-input" accept="image/jpeg,image/png,image/webp"></label>
+    <label>Virgin Atlantic Holidays logo<input type="file" id="logo-input" accept="image/jpeg,image/png,image/webp"></label>
+    <button class="primary" type="button" id="save-brand">Save branding</button>
+    <p id="brand-status" class="message" role="status"></p>
+  </div>
+</dialog>
+<dialog id="web-dialog">
+  <div class="dialog-head"><h2>Import website page</h2><button data-close type="button">Done</button></div>
+  <div class="uploads">
+    <p class="muted">Open the directory, load the hotel list, then save the page in your browser with Ctrl+S. Choose Webpage, HTML Only and import that file below.</p>
+    <label>Official directory URL<input id="directory-url" type="url"></label>
+    <a id="directory-link" href="https://www.virginatlantic.com/holidays/destinations/usa-hotels" target="_blank" rel="noopener">Open Virgin Atlantic Holidays directory ↗</a>
+    <label>Saved website page<input id="directory-input" type="file" accept=".html,.htm,text/html"></label>
+    <button class="primary" id="save-directory" type="button">Import listings</button>
+    <p id="directory-status" class="message" role="status"></p>
+  </div>
+</dialog>
+<!-- BUNDLED DATA -->
+<!-- BUNDLED WORKBOOK READER -->
+<!-- APP SCRIPT -->
+</body>
+</html>
