@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Hotel Health Checker — VAH listings",
+  "version": "1.0.0",
+  "description": "Read Virgin Atlantic Holidays listings in your browser for the local Hotel Health Checker dashboard.",
+  "permissions": ["scripting"],
+  "host_permissions": [
+    "https://www.virginatlantic.com/*",
+    "https://virginatlantic.com/*",
+    "https://holidays.virginatlantic.com/*"
+  ],
+  "background": {"service_worker": "worker.js"},
+  "content_scripts": [{"matches": ["http://127.0.0.1/*"], "js": ["bridge.js"]}]
+}

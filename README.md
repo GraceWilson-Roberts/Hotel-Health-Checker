@@ -10,6 +10,14 @@ Download the full repository ZIP and extract it. Double-click **Open Hotel Healt
 
 Select a destination and click **Load VAH hotel listings**. The dashboard scans the official page in the background and adds the results automatically. If you already have a copy from **Save HTML with data**, use **Refresh data → Restore a saved HTML copy** once to bring your files and results into the browser used by the launcher.
 
+### Use your regular browser for background scans
+
+If the directory opens in Edge or Chrome and the background scan shows **System unavailable**, load the included browser extension once in the same browser profile where the directory works.
+
+1. In Edge open `edge://extensions`. In Chrome open `chrome://extensions`.
+2. Turn on **Developer mode**, choose **Load unpacked**, and select the `browser-extension` folder inside the extracted ZIP.
+3. Refresh the dashboard at `http://127.0.0.1:8765`, then select a destination and click **Load VAH hotel listings**. The extension opens a background tab, reads the listings and closes the tab after the scan.
+
 ### Open the HTML directly
 
 Download [hotel-health-checker.html](hotel-health-checker.html) using **Download raw file** on GitHub, then open it in Edge or Chrome. The file includes its own map and Excel reader and opens without Python. Use **Refresh data** for XLSX or CSV uploads and sample data.
