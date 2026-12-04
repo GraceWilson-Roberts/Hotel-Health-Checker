@@ -8,6 +8,12 @@ Download [hotel-health-checker.html](hotel-health-checker.html) using **Download
 
 Select a destination and click **Load VAH hotel listings**. The official directory opens in a new tab, and the dashboard imports the listings when the browser permits the request. If it cannot read the page directly, the import dialog offers a **Capture hotel listings** bookmark. Add the bookmark once, select it while viewing the official destination page, and import the JSON file it saves. The dialog also accepts an HTML page saved from the browser.
 
+### Capture listings from Windows
+
+Download the full repository ZIP and extract it. Double-click **Capture VAH listings.cmd** and enter a destination such as `USA` or paste the official VAH directory URL. You can separate multiple destinations with commas. The helper uses Python 3.12 and the app’s usual `hhc-venv` environment. If a browser window opens, complete any region or cookie prompt there. The helper reads the listing page and writes a JSON file to your **Downloads** folder.
+
+In the HTML dashboard, select the same destination, open **Refresh data → Import VAH listings**, choose the JSON file, and click **Import listings**. Select **Save HTML with data** to keep those results in an updated copy.
+
 Choose **Save HTML with data** after loading your files to download a self-contained copy with the current sales and Salus data, branding, imported website listings and confirmed names. Open that copy to work from the embedded data. To update it, use **Refresh data** and save a new HTML copy. Anyone with the saved copy can view the data it contains.
 
 The original HTML edition also keeps changes in the browser that opened it when browser storage is available. Use the hosted Streamlit app for shared updates, live SharePoint sign-in or scans run from the server.

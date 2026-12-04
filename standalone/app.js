@@ -597,6 +597,7 @@ function renderReview() {
   const canLoadDirectory = state.destination && state.destination !== UNASSIGNED && !state.demo;
   $("load-directory").disabled = !canLoadDirectory || loadingDestination === state.destination;
   $("load-directory").title = canLoadDirectory ? "" : "Select a destination from your hotel data first.";
+  $("import-capture").hidden = !canLoadDirectory;
   $("result-count").textContent = filtered.length + " of " + scope.length + " hotels shown";
   $("results").replaceChildren();
   const visible = filtered.slice(0, state.limit);
@@ -622,7 +623,11 @@ function render() {
   $("empty").textContent = state.saved.sales && !state.demo
     ? "The saved sales workbook has no hotel rows. Select Refresh data to replace it."
     : "Select Refresh data to load a sales workbook or try Sample data.";
-  if (!currentRows.length) return;
+  if (!currentRows.length) {
+    $("load-directory").disabled = true;
+    $("import-capture").hidden = true;
+    return;
+  }
   const total = totals(currentRows);
   $("metrics").replaceChildren();
   for (const [label, count] of [["Hotels in sales file", total.hotels], ["Sold recently", total.recent], ["Overdue", total.overdue], ["Dates to review", total.review]]) {
@@ -953,6 +958,11 @@ $("use-saved").addEventListener("click", () => {
   state.demo = false;
   selectDestination(ALL);
   $("data-dialog").close();
+});
+$("import-capture").addEventListener("click", () => {
+  if (state.demo || !state.destination || state.destination === UNASSIGNED) return;
+  $("data-dialog").close();
+  openCaptureDialog(directoryUrl(state.destination), "Choose the JSON file saved by Capture VAH listings, or import a saved web page.");
 });
 $("branding").addEventListener("click", () => $("brand-dialog").showModal());
 $("reset-map").addEventListener("click", () => {state.focus = ALL; render();});
