@@ -102,10 +102,12 @@ dialog::backdrop {background:#2c102d70}
   <header class="hero"><img id="hero-photo" alt="" hidden><div><h1>Hotel Health Checker</h1><p>Review sales recency, Salus status and website listings by destination.</p></div></header>
   <div class="toolbar">
     <button id="refresh" class="primary" type="button">Refresh data</button>
+    <button id="load-directory" type="button" disabled title="Select a destination from your hotel data first.">Load VAH hotel listings</button>
     <button id="save-html" type="button" hidden>Save HTML with data</button>
     <button id="branding" class="text-button" type="button">Edit branding</button>
     <span id="source-summary" class="source-summary"></span>
   </div>
+  <p id="website-load-status" class="message" role="status"></p>
   <p id="storage-note" class="message" role="status" hidden></p>
   <p id="empty" class="message">Select Refresh data to load a sales workbook or try Sample data.</p>
   <div id="dashboard" hidden>
@@ -126,7 +128,6 @@ dialog::backdrop {background:#2c102d70}
           <label>Salus status<select id="salus-filter"><option value="">Any status</option><option>On sale</option><option>Off sale</option><option>Status unconfirmed</option></select></label>
           <label>Display<select id="layout"><option value="cards">Hotel cards</option><option value="table">Table</option></select></label>
         </div>
-        <button id="import-directory" type="button" hidden>Import website page</button>
       </div>
       <p id="result-count" class="review-caption"></p>
       <div id="results"></div>
@@ -152,10 +153,20 @@ dialog::backdrop {background:#2c102d70}
 <dialog id="web-dialog">
   <div class="dialog-head"><h2>Import website page</h2><button data-close type="button">Done</button></div>
   <div class="uploads">
-    <p class="muted">Open the directory, load the hotel list, then save the page in your browser with Ctrl+S. Choose Webpage, HTML Only and import that file below.</p>
+    <details>
+      <summary>Set up one-click capture</summary>
+      <p class="muted">Drag the capture link to your Favorites bar once. Open a destination directory and select the saved bookmark to download the listings.</p>
+      <div class="section-actions">
+        <a id="capture-bookmark" draggable="true">Capture hotel listings</a>
+        <button id="copy-capture" type="button">Copy bookmark address</button>
+      </div>
+      <p id="capture-setup-status" class="message" role="status"></p>
+      <label id="capture-address-label" hidden>Bookmark address<textarea id="capture-address" readonly rows="3"></textarea></label>
+    </details>
     <label>Official directory URL<input id="directory-url" type="url"></label>
     <a id="directory-link" href="https://www.virginatlantic.com/holidays/destinations/usa-hotels" target="_blank" rel="noopener">Open Virgin Atlantic Holidays directory ↗</a>
-    <label>Saved website page<input id="directory-input" type="file" accept=".html,.htm,text/html"></label>
+    <label>Capture file or saved website page<input id="directory-input" type="file" accept=".json,.html,.htm,application/json,text/html"></label>
+    <p class="muted">For a saved web page, use Ctrl+S and choose Webpage, HTML Only.</p>
     <button class="primary" id="save-directory" type="button">Import listings</button>
     <p id="directory-status" class="message" role="status"></p>
   </div>

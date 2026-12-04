@@ -102,10 +102,12 @@ dialog::backdrop {background:#2c102d70}
   <header class="hero"><img id="hero-photo" alt="" hidden><div><h1>Hotel Health Checker</h1><p>Review sales recency, Salus status and website listings by destination.</p></div></header>
   <div class="toolbar">
     <button id="refresh" class="primary" type="button">Refresh data</button>
+    <button id="load-directory" type="button" disabled title="Select a destination from your hotel data first.">Load VAH hotel listings</button>
     <button id="save-html" type="button" hidden>Save HTML with data</button>
     <button id="branding" class="text-button" type="button">Edit branding</button>
     <span id="source-summary" class="source-summary"></span>
   </div>
+  <p id="website-load-status" class="message" role="status"></p>
   <p id="storage-note" class="message" role="status" hidden></p>
   <p id="empty" class="message">Select Refresh data to load a sales workbook or try Sample data.</p>
   <div id="dashboard" hidden>
@@ -126,7 +128,6 @@ dialog::backdrop {background:#2c102d70}
           <label>Salus status<select id="salus-filter"><option value="">Any status</option><option>On sale</option><option>Off sale</option><option>Status unconfirmed</option></select></label>
           <label>Display<select id="layout"><option value="cards">Hotel cards</option><option value="table">Table</option></select></label>
         </div>
-        <button id="import-directory" type="button" hidden>Import website page</button>
       </div>
       <p id="result-count" class="review-caption"></p>
       <div id="results"></div>
@@ -152,10 +153,20 @@ dialog::backdrop {background:#2c102d70}
 <dialog id="web-dialog">
   <div class="dialog-head"><h2>Import website page</h2><button data-close type="button">Done</button></div>
   <div class="uploads">
-    <p class="muted">Open the directory, load the hotel list, then save the page in your browser with Ctrl+S. Choose Webpage, HTML Only and import that file below.</p>
+    <details>
+      <summary>Set up one-click capture</summary>
+      <p class="muted">Drag the capture link to your Favorites bar once. Open a destination directory and select the saved bookmark to download the listings.</p>
+      <div class="section-actions">
+        <a id="capture-bookmark" draggable="true">Capture hotel listings</a>
+        <button id="copy-capture" type="button">Copy bookmark address</button>
+      </div>
+      <p id="capture-setup-status" class="message" role="status"></p>
+      <label id="capture-address-label" hidden>Bookmark address<textarea id="capture-address" readonly rows="3"></textarea></label>
+    </details>
     <label>Official directory URL<input id="directory-url" type="url"></label>
     <a id="directory-link" href="https://www.virginatlantic.com/holidays/destinations/usa-hotels" target="_blank" rel="noopener">Open Virgin Atlantic Holidays directory ↗</a>
-    <label>Saved website page<input id="directory-input" type="file" accept=".html,.htm,text/html"></label>
+    <label>Capture file or saved website page<input id="directory-input" type="file" accept=".json,.html,.htm,application/json,text/html"></label>
+    <p class="muted">For a saved web page, use Ctrl+S and choose Webpage, HTML Only.</p>
     <button class="primary" id="save-directory" type="button">Import listings</button>
     <p id="directory-status" class="message" role="status"></p>
   </div>
@@ -280,6 +291,7 @@ const state = {
 };
 let storage;
 let snapshotMode = false;
+let loadingDestination = null;
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -744,6 +756,7 @@ function drawMap(destinations) {
 
 function selectDestination(value, zoom = false) {
   state.destination = value;
+  $("website-load-status").textContent = "";
   if (zoom || !value) state.focus = value;
   state.limit = value ? 12 : 100;
   $("layout").value = value ? "cards" : "table";
@@ -842,7 +855,9 @@ function renderReview() {
   $("review-title").textContent = state.destination ? state.destination + " hotels" : "All sold hotels";
   const total = totals(scope);
   $("recency-summary").textContent = total.overdue + " overdue · " + total.recent + " recently sold · " + total.review + " dates to review";
-  $("import-directory").hidden = !state.destination || state.destination === UNASSIGNED || state.demo;
+  const canLoadDirectory = state.destination && state.destination !== UNASSIGNED && !state.demo;
+  $("load-directory").disabled = !canLoadDirectory || loadingDestination === state.destination;
+  $("load-directory").title = canLoadDirectory ? "" : "Select a destination from your hotel data first.";
   $("result-count").textContent = filtered.length + " of " + scope.length + " hotels shown";
   $("results").replaceChildren();
   const visible = filtered.slice(0, state.limit);
@@ -897,6 +912,21 @@ function directoryUrl(destination) {
   return OFFICIAL + slug + "-hotels";
 }
 
+function directoryAddress(value) {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || !HOSTS.has(url.hostname) || url.username || url.password || url.port
+    || !/^(?:\/[a-z]{2}(?:-[a-z]{2})?|\/[a-z]{2}\/[a-z]{2})?\/holidays\/(?:destinations\/.+|[^/]+-hotels(?:\.html)?\/?)$/i.test(url.pathname)
+    || /-browse(?:\.html)?\/?$/i.test(url.pathname)) {
+    throw Error("Open an official Virgin Atlantic Holidays destination directory first.");
+  }
+  return url;
+}
+
+function directoryIdentity(url) {
+  const leaf = url.pathname.split("/").filter(Boolean).at(-1).replace(/\.html$/i, "").replace(/-hotels$/i, "");
+  return nameKey(leaf);
+}
+
 function propertyLink(value, base) {
   try {
     const url = new URL(value, base);
@@ -918,10 +948,7 @@ function photoLink(value, base) {
   } catch { return ""; }
 }
 
-function parseDirectory(text, base) {
-  const template = document.createElement("template");
-  template.innerHTML = text;
-  const root = template.content;
+function readDirectory(root, base) {
   const main = root.querySelector("main, [role=main]") || root;
   const names = new Map();
   const properties = new Map();
@@ -956,13 +983,125 @@ function parseDirectory(text, base) {
     const label = anchor.textContent.trim();
     const name = properties.get(url) || (nameKey(label) === nameKey(slug) ? label : slug.replaceAll("-", " "));
     const image = anchor.querySelector("img") || anchor.closest("article,[data-testid*='hotel-card']")?.querySelector("img");
-    add(name, url, image?.getAttribute("data-src") || image?.getAttribute("src"));
+    add(name, url, image?.currentSrc || image?.getAttribute("data-src") || image?.getAttribute("src"));
   }
   const pageText = main.textContent.replace(/\s+/g, " ");
   const counts = [...pageText.matchAll(/(?:showing\s+\d+\s*[-–]\s*\d+\s+of\s+([\d,]+)|([\d,]+)\s+hotels?\s+(?:found|available))/gi)]
     .map(match => Number((match[1] || match[2]).replaceAll(",", "")));
-  const more = [...main.querySelectorAll("button,a")].some(item => /^(?:load|show|view|see) more(?: hotels| results)?$/i.test(item.textContent.trim()));
+  const more = [...main.querySelectorAll("button,a")].some(item => !item.hasAttribute("disabled")
+    && item.getAttribute("aria-disabled") !== "true" && /^(?:load|show|view|see) more(?: hotels| results)?$/i.test(item.textContent.trim()));
   return {listings:[...names.values()], complete: counts.length > 0 && counts.every(count => count === names.size) && !more};
+}
+
+function parseDirectory(text, base) {
+  const template = document.createElement("template");
+  template.innerHTML = text;
+  return readDirectory(template.content, base);
+}
+
+async function captureDirectory() {
+  try {
+    const url = directoryAddress(location.href);
+    const base = url.origin + url.pathname;
+    let result = readDirectory(document, base);
+    for (let step = 0; step < 6 && !result.complete && result.listings.length; step++) {
+      const main = document.querySelector("main, [role=main]") || document.body;
+      const next = [...main.querySelectorAll("button[type=button], button:not([type])")].find(item =>
+        !item.disabled && item.getAttribute("aria-disabled") !== "true" && item.getClientRects().length
+        && /^(?:load|show|view|see) more(?: hotels| results)?$/i.test((item.getAttribute("aria-label") || item.textContent).trim()));
+      if (!next) break;
+      next.click();
+      let updated = result;
+      for (let wait = 0; wait < 6; wait++) {
+        await new Promise(resolve => setTimeout(resolve, 350));
+        updated = readDirectory(document, base);
+        if (updated.complete || updated.listings.length > result.listings.length) break;
+      }
+      if (!updated.complete && updated.listings.length <= result.listings.length) break;
+      result = updated;
+    }
+    if (!result.listings.length) throw Error("The page has no readable listings yet. Wait for the hotel results to appear and try again.");
+    const capture = {type:"hotel-health-checker-directory", version:1, source:base, ...result};
+    const filename = directoryIdentity(url).replaceAll(" ", "-") || "destination";
+    downloadFile(new Blob([JSON.stringify(capture)], {type:"application/json"}), filename + "-hotel-listings.json");
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+function captureBookmarkAddress() {
+  const helpers = [nameKey, directoryAddress, directoryIdentity, propertyLink, photoLink, readDirectory, node, downloadFile, captureDirectory];
+  const source = "(()=>{const HOSTS=new Set(" + JSON.stringify([...HOSTS]) + ");\n"
+    + helpers.map(helper => helper.toString()).join("\n") + "\nvoid captureDirectory();})()";
+  return "javascript:" + encodeURIComponent(source);
+}
+
+function parseCapture(text, expected) {
+  let data;
+  try { data = JSON.parse(text); } catch { throw Error("This capture file could not be read."); }
+  if (data?.type !== "hotel-health-checker-directory" || data.version !== 1 || !Array.isArray(data.listings)) {
+    throw Error("Choose a file from the Capture hotel listings bookmark.");
+  }
+  const source = directoryAddress(data.source);
+  if (directoryIdentity(source) !== directoryIdentity(expected)) {
+    throw Error("This file is from a different destination. Select that destination before importing it.");
+  }
+  const unique = new Map();
+  for (const listing of data.listings) {
+    const name = listing?.name;
+    if (typeof name !== "string" || name.length > 160 || !nameKey(name)) continue;
+    unique.set(nameKey(name), {name:name.trim(), link:propertyLink(listing.link, source.href), photo:photoLink(listing.photo, source.href)});
+  }
+  return {listings:[...unique.values()], complete:data.complete === true && unique.size === data.listings.length};
+}
+
+function openCaptureDialog(url, message) {
+  $("directory-url").value = url;
+  $("directory-link").href = url;
+  $("directory-input").value = "";
+  $("directory-status").textContent = message;
+  const modal = $("web-dialog");
+  if (!modal.open) modal.showModal();
+}
+
+async function saveDirectory(destination, result) {
+  if (!result.listings.length) throw Error("No hotel listings could be read. Load the hotel results on the destination page and try again.");
+  state.evidence[nameKey(destination)] = result;
+  await remember("evidence", state.evidence);
+  render();
+  return result.listings.length + " hotel listings imported." + (result.complete ? "" : " Unmatched hotels remain unconfirmed.");
+}
+
+async function loadDirectory() {
+  const destination = state.destination;
+  if (!destination || destination === UNASSIGNED || state.demo) return;
+  const url = directoryUrl(destination);
+  const status = $("website-load-status");
+  loadingDestination = destination;
+  $("load-directory").disabled = true;
+  window.open(url, "_blank", "noopener,noreferrer");
+  status.textContent = "Opening " + destination + " on Virgin Atlantic Holidays…";
+  try {
+    const response = await fetch(url, {credentials:"omit", signal:AbortSignal.timeout(8000)});
+    if (!response.ok) throw Error("Could not read the directory.");
+    const source = directoryAddress(response.url);
+    if (directoryIdentity(source) !== directoryIdentity(directoryAddress(url))) throw Error("The website opened another destination.");
+    const html = await response.text();
+    if (html.length > 15 * 1024 * 1024) throw Error("The directory page is too large to read directly.");
+    const result = parseDirectory(html, source.href);
+    const message = await saveDirectory(destination, result);
+    if (state.destination === destination && !state.demo) {
+      status.textContent = message;
+      if (!result.complete) openCaptureDialog(url, "The first import may be partial. Capture the loaded page for a fuller list.");
+    }
+  } catch {
+    if (state.destination !== destination || state.demo) return;
+    status.textContent = "Use a capture file to import the listings from the page that opened.";
+    openCaptureDialog(url, "The browser could not read the listings directly. Use the capture bookmark or import a saved page.");
+  } finally {
+    if (loadingDestination === destination) loadingDestination = null;
+    if (state.destination === destination && !state.demo) $("load-directory").disabled = false;
+  }
 }
 
 function csvCell(value) {
@@ -1086,33 +1225,40 @@ for (const id of ["sales-filter", "salus-filter", "layout"]) $(id).addEventListe
 $("more-results").addEventListener("click", () => {state.limit += $("layout").value === "table" ? 100 : 12; renderReview();});
 $("export").addEventListener("click", download);
 $("save-html").addEventListener("click", saveHtml);
-$("import-directory").addEventListener("click", () => {
-  $("directory-url").value = directoryUrl(state.destination);
-  $("directory-link").href = $("directory-url").value;
-  $("directory-input").value = "";
-  $("directory-status").textContent = "";
-  $("web-dialog").showModal();
+$("load-directory").addEventListener("click", loadDirectory);
+$("capture-bookmark").href = captureBookmarkAddress();
+$("capture-bookmark").addEventListener("click", event => {
+  event.preventDefault();
+  $("capture-setup-status").textContent = "Drag this link to your Favorites bar, then select the bookmark on the destination page.";
+});
+$("copy-capture").addEventListener("click", async () => {
+  const address = $("capture-bookmark").getAttribute("href");
+  try {
+    await navigator.clipboard.writeText(address);
+    $("capture-setup-status").textContent = "Copied. Paste the address into a new browser bookmark called Capture hotel listings.";
+  } catch {
+    $("capture-address-label").hidden = false;
+    $("capture-address").value = address;
+    $("capture-address").select();
+    $("capture-setup-status").textContent = "Press Ctrl+C and paste the selected address into a new browser bookmark.";
+  }
 });
 $("directory-url").addEventListener("change", () => {
   try {
-    const url = new URL($("directory-url").value);
-    if (url.protocol === "https:" && HOSTS.has(url.hostname) && !url.username && !url.password && !url.port) $("directory-link").href = url.href;
+    $("directory-link").href = directoryAddress($("directory-url").value).href;
   } catch { /* Keep the previous official link. */ }
 });
 $("save-directory").addEventListener("click", async () => {
   const status = $("directory-status");
   try {
     const file = $("directory-input").files[0];
-    if (!file || file.size > 15 * 1024 * 1024) throw Error("Choose a saved HTML page under 15 MB.");
-    const url = new URL($("directory-url").value);
-    if (url.protocol !== "https:" || !HOSTS.has(url.hostname) || url.username || url.password || url.port
-      || !/\/holidays\/(?:destinations\/.+|[^/]+-hotels)/i.test(url.pathname)) throw Error("Enter an official Virgin Atlantic Holidays destination URL.");
-    const result = parseDirectory(await file.text(), url.href);
-    if (!result.listings.length) throw Error("No hotel listings could be read from that page. Load the hotel results in your browser before saving it.");
-    state.evidence[nameKey(state.destination)] = result;
-    await remember("evidence", state.evidence);
-    status.textContent = result.listings.length + " hotel listings imported." + (result.complete ? "" : " Unmatched hotels remain unconfirmed.");
-    render();
+    if (!file || file.size > 15 * 1024 * 1024) throw Error("Choose a capture file or saved HTML page under 15 MB.");
+    const destination = state.destination;
+    const url = directoryAddress($("directory-url").value);
+    const text = await file.text();
+    const result = /\.json$/i.test(file.name) ? parseCapture(text, url) : parseDirectory(text, url.href);
+    status.textContent = await saveDirectory(destination, result);
+    $("website-load-status").textContent = status.textContent;
   } catch (error) {
     status.textContent = error.message;
   }

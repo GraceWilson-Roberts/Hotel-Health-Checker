@@ -4,11 +4,13 @@ Review which hotels in the sales workbook are overdue, match supplier status fro
 
 ## Standalone HTML edition
 
-Download [hotel-health-checker.html](hotel-health-checker.html) using **Download raw file** on GitHub, then open it in Edge or Chrome. The file includes its own map and Excel reader and opens without Python. Use **Refresh data** for XLSX or CSV uploads and sample data. To match website listings, select a destination and import an HTML page you saved from the Virgin Atlantic Holidays directory.
+Download [hotel-health-checker.html](hotel-health-checker.html) using **Download raw file** on GitHub, then open it in Edge or Chrome. The file includes its own map and Excel reader and opens without Python. Use **Refresh data** for XLSX or CSV uploads and sample data.
+
+Select a destination and click **Load VAH hotel listings**. The official directory opens in a new tab, and the dashboard imports the listings when the browser permits the request. If it cannot read the page directly, the import dialog offers a **Capture hotel listings** bookmark. Add the bookmark once, select it while viewing the official destination page, and import the JSON file it saves. The dialog also accepts an HTML page saved from the browser.
 
 Choose **Save HTML with data** after loading your files to download a self-contained copy with the current sales and Salus data, branding, imported website listings and confirmed names. Open that copy to work from the embedded data. To update it, use **Refresh data** and save a new HTML copy. Anyone with the saved copy can view the data it contains.
 
-The original HTML edition also keeps changes in the browser that opened it when browser storage is available. Use the hosted Streamlit app for shared updates, live SharePoint sign-in or automated website scanning.
+The original HTML edition also keeps changes in the browser that opened it when browser storage is available. Use the hosted Streamlit app for shared updates, live SharePoint sign-in or scans run from the server.
 
 To rebuild after changing the HTML edition, run `python standalone/build.py` from the repository. The build fetches and verifies its pinned ExcelJS bundle. The generated HTML opens independently of those build files.
 
