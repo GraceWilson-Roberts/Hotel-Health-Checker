@@ -102,6 +102,7 @@ dialog::backdrop {background:#2c102d70}
   <header class="hero"><img id="hero-photo" alt="" hidden><div><h1>Hotel Health Checker</h1><p>Review sales recency, Salus status and website listings by destination.</p></div></header>
   <div class="toolbar">
     <button id="refresh" class="primary" type="button">Refresh data</button>
+    <button id="save-html" type="button" hidden>Save HTML with data</button>
     <button id="branding" class="text-button" type="button">Edit branding</button>
     <span id="source-summary" class="source-summary"></span>
   </div>
@@ -135,7 +136,7 @@ dialog::backdrop {background:#2c102d70}
 </main>
 <dialog id="data-dialog">
   <div class="dialog-head"><h2>Refresh data</h2><button data-close type="button">Done</button></div>
-  <p class="muted">Files saved here stay in this browser. Upload a replacement to update a source.</p>
+  <p id="source-storage-help" class="muted">Files saved here stay in this browser. Upload a replacement to update a source.</p>
   <div class="section-actions"><button id="sample" type="button">Sample data</button><button id="use-saved" type="button">Use saved files</button></div>
   <div id="uploads" class="uploads"></div>
 </dialog>
@@ -159,6 +160,7 @@ dialog::backdrop {background:#2c102d70}
     <p id="directory-status" class="message" role="status"></p>
   </div>
 </dialog>
+<script id="embedded-data" type="application/json">null</script>
 <!-- BUNDLED DATA -->
 <!-- BUNDLED WORKBOOK READER -->
 <!-- APP SCRIPT -->

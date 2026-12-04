@@ -21,11 +21,15 @@ const sourceFields = {
 };
 const requiredFields = {sales: new Set(["hotel", "date"]), salus: new Set(["code"])};
 const sourceLabels = {sales: "Sales workbook", salus: "Salus supplier list"};
+const htmlTemplate = document.documentElement.cloneNode(true);
+const snapshotSlot = htmlTemplate.querySelector("#embedded-data");
+snapshotSlot.textContent = "null";
 const state = {
   saved: {}, demo: false, destination: ALL, focus: ALL, limit: 12,
   evidence: {}, confirmations: {}, sampleConfirmations: {},
 };
 let storage;
+let snapshotMode = false;
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -608,6 +612,7 @@ function render() {
   if (state.destination && !currentDestinations.has(state.destination)) state.destination = ALL;
   if (state.focus && !currentDestinations.has(state.focus)) state.focus = ALL;
   $("source-summary").textContent = state.demo ? "Sample data" : [state.saved.sales?.name, state.saved.salus?.name].filter(Boolean).join(" · ");
+  $("save-html").hidden = state.demo || !state.saved.sales;
   $("dashboard").hidden = !currentRows.length;
   $("empty").hidden = !!currentRows.length;
   $("empty").textContent = state.saved.sales && !state.demo
@@ -721,12 +726,72 @@ function download() {
   const rows = filtered.map(row => [row.code, row.hotel, row.destination, row.lastSold, row.days, row.recency, row.salusStatus,
     row.website.status, row.website.listing?.name, row.website.score, row.website.listing?.link]);
   const csv = [headings, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob(["\ufeff", csv], {type:"text/csv;charset=utf-8"}));
+  downloadFile(new Blob(["\ufeff", csv], {type:"text/csv;charset=utf-8"}), "hotel-health-results.csv");
+}
+
+function downloadFile(blob, filename) {
+  const url = URL.createObjectURL(blob);
   const downloadLink = node("a");
   downloadLink.href = url;
-  downloadLink.download = "hotel-health-results.csv";
+  downloadLink.download = filename;
   downloadLink.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function encodeImage(blob) {
+  if (!blob) return Promise.resolve(null);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function decodeImage(value) {
+  if (value == null) return null;
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([\w+/=]+)$/.exec(value);
+  if (!match) throw Error("An embedded image could not be read.");
+  const bytes = Uint8Array.from(atob(match[2]), character => character.charCodeAt(0));
+  return new Blob([bytes], {type: match[1]});
+}
+
+async function saveHtml() {
+  if (state.demo || !state.saved.sales) return;
+  const control = $("save-html");
+  control.disabled = true;
+  const snapshot = {
+    version: 1, sales: state.saved.sales, salus: state.saved.salus ?? null,
+    evidence: {...state.evidence}, confirmations: {...state.confirmations},
+    threshold: $("threshold").value,
+  };
+  try {
+    [snapshot.hero, snapshot.logo] = await Promise.all([encodeImage(state.saved.hero), encodeImage(state.saved.logo)]);
+    snapshotSlot.textContent = JSON.stringify(snapshot).replaceAll("<", "\\u003c");
+    downloadFile(new Blob(["<!doctype html>\n", htmlTemplate.outerHTML], {type:"text/html;charset=utf-8"}), "hotel-health-checker-with-data.html");
+  } catch {
+    storageNote("The HTML copy could not be saved. Your current data is still available here.");
+  } finally {
+    snapshotSlot.textContent = "null";
+    control.disabled = false;
+  }
+}
+
+function loadSnapshot(snapshot) {
+  if (snapshot.version !== 1 || !Array.isArray(snapshot.sales?.rows)
+    || (snapshot.salus != null && !Array.isArray(snapshot.salus.rows))) {
+    throw Error("This saved data could not be opened.");
+  }
+  state.saved = {
+    sales: snapshot.sales, salus: snapshot.salus,
+    hero: decodeImage(snapshot.hero), logo: decodeImage(snapshot.logo),
+  };
+  state.evidence = snapshot.evidence ?? {};
+  state.confirmations = snapshot.confirmations ?? {};
+  $("threshold").value = snapshot.threshold ?? "90";
+  snapshotMode = true;
+  $("source-storage-help").textContent = "Upload a replacement and choose Save HTML with data to keep the changes in a new copy.";
+  storageNote("This HTML copy contains your saved data. Save a new copy after changing files or confirmations.");
 }
 
 let imageUrls = [];
@@ -770,6 +835,7 @@ for (const id of ["sales-filter", "salus-filter", "layout"]) $(id).addEventListe
 });
 $("more-results").addEventListener("click", () => {state.limit += $("layout").value === "table" ? 100 : 12; renderReview();});
 $("export").addEventListener("click", download);
+$("save-html").addEventListener("click", saveHtml);
 $("import-directory").addEventListener("click", () => {
   $("directory-url").value = directoryUrl(state.destination);
   $("directory-link").href = $("directory-url").value;
@@ -826,23 +892,32 @@ $("save-brand").addEventListener("click", async () => {
     return remember(slot, file);
   }));
   renderBranding();
-  status.textContent = saved.every(Boolean) ? "Branding saved in this browser." : "Branding applied for this session.";
+  status.textContent = snapshotMode ? "Branding applied. Save a new HTML copy to keep it."
+    : saved.every(Boolean) ? "Branding saved in this browser." : "Branding applied for this session.";
 });
 new ResizeObserver(() => drawMap(currentDestinations)).observe($("map-drawing"));
 
 async function start() {
   try {
-    storage = await database();
-    const keys = ["sales", "salus", "hero", "logo", "evidence", "confirmations"];
-    const values = await Promise.all(keys.map(key => requestStorage("readonly", store => store.get(key))));
-    keys.forEach((key, index) => {
-      if (values[index] == null) return;
-      if (key === "evidence" || key === "confirmations") state[key] = values[index];
-      else state.saved[key] = values[index];
-    });
+    const snapshot = JSON.parse($("embedded-data").textContent);
+    if (snapshot !== null) {
+      loadSnapshot(snapshot);
+    } else {
+      storage = await database();
+      const keys = ["sales", "salus", "hero", "logo", "evidence", "confirmations"];
+      const values = await Promise.all(keys.map(key => requestStorage("readonly", store => store.get(key))));
+      keys.forEach((key, index) => {
+        if (values[index] == null) return;
+        if (key === "evidence" || key === "confirmations") state[key] = values[index];
+        else state.saved[key] = values[index];
+      });
+    }
   } catch {
     storage = null;
-    storageNote("This browser does not allow permanent storage for the page. Files are available while this page stays open.");
+    $("source-storage-help").textContent = "Use Save HTML with data to keep uploaded files when you close the page.";
+    storageNote($("embedded-data").textContent === "null"
+      ? "This browser does not allow permanent storage for the page. Use Save HTML with data to keep your changes."
+      : "The saved data in this HTML copy could not be read. Use Refresh data to load a replacement.");
   }
   $("layout").value = "table";
   state.limit = 100;
