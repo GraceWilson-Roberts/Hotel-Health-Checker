@@ -394,12 +394,14 @@ def scan_in_browser_window(url):
     return rendered
 
 
-def scan_directory(url):
+def scan_directory(url, *, allow_browser_window=True):
     if not is_directory_address(url):
         raise DirectoryError("Use an official Virgin Atlantic Holidays destination page URL.")
     try:
         html, resolved = fetch_html(url)
     except DirectoryRedirectError:
+        if not allow_browser_window:
+            raise
         return scan_in_browser_window(url)
     initial = parse_directory(html, resolved)
     if initial.complete and initial.names and len(initial.hotel_images) >= len(initial.names):
@@ -408,6 +410,8 @@ def scan_directory(url):
     try:
         rendered = scan_browser(resolved)
     except DirectoryRedirectError:
+        if not allow_browser_window:
+            raise
         return scan_in_browser_window(url)
     except DirectoryError:
         if not initial.names:

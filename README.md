@@ -24,7 +24,7 @@ python3 -m venv .venv
 
 ## Check a destination
 
-1. Start with the sales workbook. In **Upload files**, choose an Excel or CSV file and select **Save shared file**. In **SharePoint**, choose **Connect to SharePoint**, enter the workbook URL and approved Entra app details, then choose **Connect and load SharePoint**. The sales overview is available before loading Salus. Adjust **Overdue after (days)** to change the 90-day threshold.
+1. The dashboard opens with the saved sales workbook. Choose **Refresh data** to access data sources. In **Upload files**, choose an Excel or CSV file and select **Save shared file**. On a local installation, **SharePoint** also lets you use **Connect to SharePoint** with your workbook URL and approved Entra app details. Select **Done** to hide the controls. Adjust **Overdue after (days)** to change the 90-day threshold.
 2. Load the Salus list from SharePoint using the same connection, or upload a Salus export. Map the **H code** column in both sources. The checker matches codes with case and surrounding spaces ignored and keeps leading zeros in text codes. Use text cells for codes with leading zeros in Excel. If there are multiple sales rows for a code, the checker uses the latest last-sold date. Sales rows without a code remain visible for review.
 3. Confirm which Salus values mean on sale and off sale. A hotel is on sale if any matched supplier is explicitly on sale. It is off sale only when all matched rows are explicitly off sale. A unique Salus destination takes precedence over the workbook destination. The checker reads the list behind the supplied SharePoint view.
 4. Click a marker to zoom into the destination and open its review tab. Use **Reset world view** to zoom out. Marker tooltips and the destination review show overdue and recently sold counts. Expand **Overdue and recently sold hotels** for the names and last-sold dates. Every destination has a tab, including those without a map marker.
@@ -40,9 +40,19 @@ To remember a match, open **Review website name** on a hotel card, select the na
 
 ## Shared files
 
-The uploaded sales workbook and Salus file are saved independently. They stay available to everyone on the same app until someone selects **Replace shared file** for that source. Use **Refresh shared files** to read any replacements in an open tab. Files read through a live SharePoint connection stay in the signed-in session.
+The uploaded sales workbook and Salus file are saved independently. They stay available to everyone on the same app until someone selects **Replace shared file** for that source. **Refresh data** reloads saved files and opens the replacement controls. Files read through a live SharePoint connection stay in the signed-in session.
 
 For a hosted deployment, set `HOTEL_HEALTH_CHECKER_DATA_DIR` to a writable persistent storage directory shared by the app instances serving the site. The directory holds uploaded sales and Salus files, branding assets and name confirmations. Without that variable, the app uses `%LOCALAPPDATA%/HotelHealthChecker` on Windows or `~/.hotel-health-checker` elsewhere. Separate local installations have separate files.
+
+## Host on an existing internal server
+
+Ask IT whether a company-managed VM or internal app host is already available. This can avoid buying a new hosting subscription. Give IT the `hotel-health-checker-app` branch and ask for an HTTPS URL restricted to the team's Microsoft Entra group.
+
+1. Use Python 3.12 and install `requirements.txt`. Set `HOTEL_HEALTH_CHECKER_HOSTED=1` and point `HOTEL_HEALTH_CHECKER_DATA_DIR` at a persistent directory writable by the app's service account.
+2. Run Streamlit as a managed service. If the reverse proxy runs on the same machine, use `python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false`. The HTTPS reverse proxy should authenticate each user and forward WebSocket connections. Keep the Streamlit port behind the proxy.
+3. Test the link with a team account and an account outside the allowed group. Upload a test workbook, restart the service and confirm the same workbook opens for a second team account.
+
+Hosted mode uses shared uploads and hides the desktop SharePoint sign-in. Website scans run from the server. The server needs access to the public directory and any headless browser it uses. A directory that requires a region prompt in a visible browser may remain unchecked.
 
 ## Microsoft 365 setup for live SharePoint reads
 

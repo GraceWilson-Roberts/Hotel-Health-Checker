@@ -1,5 +1,6 @@
 from datetime import date
 from io import BytesIO
+import os
 from pathlib import Path
 from zipfile import BadZipFile
 import sqlite3
@@ -20,7 +21,7 @@ from holiday_directory import DirectoryCheck, DirectoryError, destination_url, s
 from review_store import confirmation_database, read_confirmations
 from review_view import show_report
 from sharepoint_sources import SharePointError, SharePointReader, list_source, workbook_source
-from shared_uploads import read_shared_upload, save_shared_upload, upload_path
+from shared_uploads import read_shared_upload, save_shared_upload
 
 ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / "samples"
@@ -42,25 +43,26 @@ def read_table(file, section, *, csv=False):
         return None
 
 
-def shared_table(slot, section):
+def shared_table(slot, section, *, refreshing):
     try:
         saved = read_shared_upload(slot)
     except (ValueError, OSError):
         st.error(f"Could not read the shared {section}. You can upload a replacement.")
         saved = None
 
-    with st.form(f"shared_upload_{slot}", border=False, clear_on_submit=True):
-        upload = st.file_uploader(f"Upload {section}", type=["csv", "xlsx"], key=f"upload_{slot}")
-        submitted = st.form_submit_button("Replace shared file" if saved else "Save shared file")
-    if submitted and upload is None:
-        st.error("Choose a file to save.")
-    elif submitted:
-        try:
-            saved = save_shared_upload(slot, upload.name, upload.getvalue())
-        except (ValueError, OSError) as error:
-            st.error(f"Could not save the shared {section}. {error}")
-        else:
-            st.success("Shared file saved.")
+    if refreshing:
+        with st.form(f"shared_upload_{slot}", border=False, clear_on_submit=True):
+            upload = st.file_uploader(f"Upload {section}", type=["csv", "xlsx"], key=f"upload_{slot}")
+            submitted = st.form_submit_button("Replace shared file" if saved else "Save shared file")
+        if submitted and upload is None:
+            st.error("Choose a file to save.")
+        elif submitted:
+            try:
+                saved = save_shared_upload(slot, upload.name, upload.getvalue())
+            except (ValueError, OSError) as error:
+                st.error(f"Could not save the shared {section}. {error}")
+            else:
+                st.success("Shared file saved.")
     if saved is None:
         return None
     st.text(f"Shared file · {saved.name}")
@@ -172,7 +174,7 @@ def private_link(label, url):
         st.caption("Use an HTTPS SharePoint address when connecting.")
 
 
-def load_table(slot, section, url, direct, live_data):
+def load_table(slot, section, url, direct, live_data, *, refreshing):
     private_link(f"Open {section} in SharePoint ↗", url)
     if direct:
         if live_data is None:
@@ -182,16 +184,16 @@ def load_table(slot, section, url, direct, live_data):
         if section == "sales workbook":
             return read_table(BytesIO(live_data), "Sales workbook")
         return pd.DataFrame(live_data)
-    return shared_table(slot, section)
+    return shared_table(slot, section, refreshing=refreshing)
 
 
-def sales_input(demo, workbook_url, direct, workbook):
+def sales_input(demo, workbook_url, direct, workbook, *, refreshing):
     if demo:
         table = pd.read_csv(SAMPLES / "sample-sales.csv", dtype=str, keep_default_na=False)
         st.caption("Fictional sales workbook · as of 3 December 2026")
         return table[["H code", "Hotel", "Destination", "Last sold date"]].itertuples(index=False, name=None)
 
-    table = load_table("sales", "sales workbook", workbook_url, direct, workbook)
+    table = load_table("sales", "sales workbook", workbook_url, direct, workbook, refreshing=refreshing)
     if table is None:
         return None
     if table.empty:
@@ -222,12 +224,12 @@ def sales_input(demo, workbook_url, direct, workbook):
     )
 
 
-def salus_input(demo, supplier_url, direct, live_rows):
+def salus_input(demo, supplier_url, direct, live_rows, *, refreshing):
     if demo:
         table = pd.read_csv(SAMPLES / "sample-suppliers.csv", dtype=str, keep_default_na=False)
         return table[["H code", "Destination", "Supplier", "Status"]].itertuples(index=False, name=None), {"On sale"}, {"Off sale"}
 
-    table = load_table("salus", "Salus supplier list", supplier_url, direct, live_rows)
+    table = load_table("salus", "Salus supplier list", supplier_url, direct, live_rows, refreshing=refreshing)
     if table is None:
         return None, set(), set()
     if table.empty:
@@ -310,7 +312,7 @@ def destination_tabs(report):
     return next((label, tab) for label, tab in zip(labels, tabs) if tab.open)
 
 
-def website_evidence(destination, evidence):
+def website_evidence(destination, evidence, *, hosted):
     with st.expander(f"Check the website for {destination}", expanded=destination not in evidence):
         suggested = {
             "united states": "usa", "united states of america": "usa", "u s a": "usa",
@@ -332,9 +334,12 @@ def website_evidence(destination, evidence):
             check = None
         left, right = st.columns([1, 2])
         if left.button("Scan hotel listings", key=f"scan_website_{destination}", type="primary"):
-            with st.spinner(f"Reading hotel listings for {destination}. If a browser window opens, complete any region or cookie prompt there."):
+            loading = f"Reading hotel listings for {destination}."
+            if not hosted:
+                loading += " If a browser window opens, complete any region or cookie prompt there."
+            with st.spinner(loading):
                 try:
-                    check = scan_directory(url)
+                    check = scan_directory(url, allow_browser_window=not hosted)
                     evidence[destination] = check
                     st.session_state.get("photo_lookups", {}).pop(destination, None)
                 except DirectoryError as error:
@@ -368,43 +373,57 @@ st.html(banner_html(
     detail="Find hotels overdue for a sale and review their Salus status and website listing by destination.",
 ))
 
+hosted = os.environ.get("HOTEL_HEALTH_CHECKER_HOSTED", "").lower() in {"1", "true", "yes"}
+modes = ["Upload files", "Sample data"] if hosted else ["SharePoint", "Upload files", "Sample data"]
+mode = st.session_state.get("active_data_mode", "Upload files")
+if mode not in modes:
+    mode = "Upload files"
+refreshing = st.session_state.get("refreshing_data", False)
+
 toolbar, connection = st.columns([3, 2], vertical_alignment="center")
 with toolbar:
-    have_shared_files = any(upload_path(slot).is_file() for slot in ("sales", "salus"))
-    mode = st.segmented_control(
-        "Data source mode", ["SharePoint", "Upload files", "Sample data"],
-        default="Upload files" if have_shared_files else "SharePoint", key="data_source_mode", label_visibility="collapsed",
+    refresh_button, brand_button = st.columns([1, 2], vertical_alignment="center")
+    refresh_button.button(
+        "Done" if refreshing else "Refresh data", type="primary", on_click=st.session_state.update,
+        args=({"refreshing_data": not refreshing},),
     )
-    if st.button("Edit branding", type="tertiary"):
+    if brand_button.button("Edit branding", type="tertiary"):
         branding_dialog()
-direct = mode in ("SharePoint", None)
+    if refreshing:
+        mode = st.segmented_control(
+            "Data source mode", modes, default=mode, key="data_source_mode", label_visibility="collapsed",
+        ) or mode
+        st.session_state["active_data_mode"] = mode
+direct = mode == "SharePoint"
 demo = mode == "Sample data"
 sources = st.session_state.get("sharepoint_sources", sources)
 workbook_url = sources.get("sales_workbook", "")
 supplier_url = sources.get("supplier_list", "")
 connected = {}
 if direct:
-    if connection.button("Connect to SharePoint", type="primary"):
+    if refreshing and connection.button("Connect to SharePoint", type="primary"):
         sharepoint_dialog(sources)
     connected = connect_sharepoint(
         sources.get("tenant_id", ""), sources.get("client_id", ""), workbook_url, supplier_url, connection,
         connect=st.session_state.pop("connect_sharepoint_now", False),
     )
-elif not demo:
+elif refreshing and not demo:
     connection.caption("Saved files are available to everyone using this site.")
-    connection.button("Refresh shared files")
 
 sales_column, salus_column = st.columns(2, gap="medium")
 with sales_column, st.container(border=True, key="sales_panel"):
     st.subheader("Sold-hotels workbook")
-    sales = sales_input(demo, workbook_url, direct, connected.get("workbook"))
+    sales = sales_input(demo, workbook_url, direct, connected.get("workbook"), refreshing=refreshing)
 with salus_column, st.container(border=True, key="supplier_panel"):
     st.subheader("Salus supplier status")
     st.caption("Match hotels across both sources by H code.")
-    salus, on_sale, off_sale = salus_input(demo, supplier_url, direct, connected.get("suppliers"))
+    salus, on_sale, off_sale = salus_input(demo, supplier_url, direct, connected.get("suppliers"), refreshing=refreshing)
 
 if sales is None:
-    st.info("Load the sold-hotels workbook to see the dashboard, or choose Sample data for a walkthrough.")
+    if refreshing:
+        st.info("Load the sold-hotels workbook to see the dashboard, or choose Sample data for a walkthrough.")
+    else:
+        st.info("Select Refresh data to load a sales workbook or explore sample data.")
     st.stop()
 
 heading, threshold_column = st.columns([3, 1], vertical_alignment="center")
@@ -442,6 +461,6 @@ else:
 
 with destination_tab:
     if not demo and destination not in {"All destinations", UNASSIGNED}:
-        website_evidence(destination, evidence)
+        website_evidence(destination, evidence, hosted=hosted)
     check = evidence.get(destination)
     show_report(add_website(report, evidence, confirmations), destination, check, confirmations, database)
